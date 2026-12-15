@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>模拟测试内网页</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px;
+    font-family: "Microsoft YaHei", "Segoe UI", sans-serif;
+    background: #eef1f5; color: #22303f;
+  }
+  .page { max-width: 860px; margin: 0 auto; }
+  .card {
+    background: #fff; border-radius: 10px; padding: 24px 28px;
+    box-shadow: 0 2px 10px rgba(31, 58, 90, .10);
+  }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { font-size: 13px; color: #7b8a9b; margin-bottom: 22px; }
+  .field-row { display: flex; gap: 10px; align-items: flex-start; }
+  label { font-size: 14px; line-height: 36px; min-width: 84px; }
+  #mailNo {
+    flex: 1; height: 36px; padding: 0 12px; font-size: 16px;
+    border: 2px solid #c6d2df; border-radius: 6px; outline: none;
+    font-family: Consolas, monospace; letter-spacing: .5px;
+  }
+  #mailNo:focus { border-color: #2f7bef; box-shadow: 0 0 0 3px rgba(47,123,239,.15); }
+  button {
+    height: 36px; padding: 0 18px; border: 0; border-radius: 6px;
+    background: #2f7bef; color: #fff; font-size: 14px; cursor: pointer;
+  }
+  button:hover { background: #1f66d8; }
+  .tips { margin-top: 14px; font-size: 13px; color: #7b8a9b; }
+  .toolbar { display: flex; gap: 14px; align-items: center; margin: 22px 0 10px; }
+  .stat {
+    font-size: 14px; color: #1b6b3a; background: #e6f6ec;
+    border-radius: 6px; padding: 6px 12px;
+  }
+  .stat.bad { color: #a1200f; background: #fdeceb; }
+  .toolbar .ghost {
+    background: #fff; color: #4a5b6d; border: 1px solid #c6d2df;
+  }
+  .toolbar .ghost:hover { background: #f4f7fb; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { padding: 7px 10px; border-bottom: 1px solid #edf1f6; text-align: left; }
+  th { color: #7b8a9b; font-weight: 500; font-size: 13px; }
+  td.no { font-family: Consolas, monospace; }
+  .dup { color: #a1200f; font-weight: 600; }
+  .list-head {
+    display: flex; justify-content: space-between;
+    margin: 8px 0; font-size: 14px;
+  }
+  #listWrap {
+    max-height: 320px; overflow-y: auto; border: 1px solid #edf1f6;
+    border-radius: 6px;
+  }
+  .empty { padding: 26px; text-align: center; color: #a9b6c4; font-size: 13px; }
+  td.op { text-align: right; width: 84px; }
+  .btn-del {
+    height: 26px; padding: 0 12px; font-size: 13px;
+    background: #fff; color: #a1200f; border: 1px solid #f0c3be;
+  }
+  .btn-del:hover { background: #fdeceb; color: #8a1a0c; border-color: #e3a79f; }
+  #mask {
+    display: none; position: fixed; inset: 0; z-index: 10;
+    background: rgba(20, 33, 48, .45);
+    align-items: center; justify-content: center;
+  }
+  #mask.show { display: flex; }
+  .dialog {
+    width: 340px; background: #fff; border-radius: 10px;
+    padding: 22px 24px 18px; box-shadow: 0 10px 30px rgba(15, 30, 50, .28);
+  }
+  .dialog h3 { margin: 0 0 10px; font-size: 16px; color: #22303f; }
+  .dialog p { margin: 0 0 20px; font-size: 14px; color: #4a5b6d; line-height: 1.6; }
+  .dialog .no { font-family: Consolas, monospace; font-weight: 600; color: #22303f; }
+  .dialog-actions { display: flex; gap: 10px; justify-content: flex-end; }
+  .dialog-actions .ghost { background: #fff; color: #4a5b6d; border: 1px solid #c6d2df; }
+  .dialog-actions .ghost:hover { background: #f4f7fb; }
+  .dialog-actions .danger { background: #c9302c; }
+  .dialog-actions .danger:hover { background: #b02620; }
+  .dialog-actions button { min-width: 76px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="card">
+    <h1>邮件号录入（模拟内网登记系统）</h1>
+    <div class="sub">在本页的输入框中粘贴邮件号并按 <b>回车</b> 提交，页面不跳转，就地登记。</div>
+
+    <form id="entryForm" autocomplete="off">
+      <div class="field-row">
+        <label for="mailNo">邮件号</label>
+        <input id="mailNo" type="text" placeholder="在此粘贴邮件号后按回车" autofocus>
+        <button type="submit">登记</button>
+      </div>
+    </form>
+
+    <div class="tips">
+      回车后页面保持在本页、焦点留在输入框，模拟真实系统"就地提交"的行为。
+    </div>
+
+    <div class="toolbar">
+      <div class="stat" id="stat">已接收 0 条</div>
+      <div class="stat" id="stat2">重复 0 条</div>
+      <label style="font-size:13px;min-width:auto;line-height:24px;color:#7b8a9b">
+        <input type="checkbox" id="clearAfter" checked> 提交后清空输入框
+      </label>
+      <button type="button" class="ghost" id="btnClear">清空记录</button>
+      <button type="button" class="ghost" id="btnRefocus">找回焦点</button>
+    </div>
+
+    <div class="list-head">
+      <span>登记记录（最新在下，自动滚动）</span>
+      <span class="sub" style="margin:0">共 <b id="listCount">0</b> 条</span>
+    </div>
+    <div id="listWrap">
+      <div class="empty" id="emptyHint">暂无记录</div>
+      <table id="listTable" style="display:none">
+        <thead>
+          <tr><th style="width:60px">序号</th><th style="width:200px">邮件号</th><th style="width:110px">接收时间</th><th>说明</th><th style="width:84px"></th></tr>
+        </thead>
+        <tbody id="listBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div id="mask">
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
+    <h3 id="dlgTitle">删除确认</h3>
+    <p>确定要删除第 <span class="no" id="dlgIndex"></span> 条记录（邮件号 <span class="no" id="dlgNo"></span>）吗？删除后不可恢复。</p>
+    <div class="dialog-actions">
+      <button type="button" class="ghost" id="dlgCancel">取消</button>
+      <button type="button" class="danger" id="dlgOk">确定删除</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var input = document.getElementById('mailNo');
+  var clearAfter = document.getElementById('clearAfter');
+  var stat = document.getElementById('stat');
+  var stat2 = document.getElementById('stat2');
+  var listBody = document.getElementById('listBody');
+  var listTable = document.getElementById('listTable');
+  var emptyHint = document.getElementById('emptyHint');
+  var listCount = document.getElementById('listCount');
+  var listWrap = document.getElementById('listWrap');
+
+  var received = 0;
+  var dup = 0;
+  var seen = Object.create(null);
+  var pendingRow = null;
+  var mask = document.getElementById('mask');
+  var dlgIndex = document.getElementById('dlgIndex');
+  var dlgNo = document.getElementById('dlgNo');
+  var dlgCancel = document.getElementById('dlgCancel');
+  var dlgOk = document.getElementById('dlgOk');
+
+  function pad(n) { return n < 10 ? '0' + n : '' + n; }
+
+  function nowText() {
+    var d = new Date();
+    return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+  }
+
+  function addRow(value, isDup) {
+    received++;
+    if (emptyHint) { emptyHint.style.display = 'none'; listTable.style.display = ''; }
+
+    var index = received;
+    var tr = document.createElement('tr');
+
+    var tdIndex = document.createElement('td');
+    tdIndex.textContent = index;
+
+    var tdNo = document.createElement('td');
+    tdNo.className = 'no' + (isDup ? ' dup' : '');
+    tdNo.textContent = value === '' ? '(空)' : value;
+
+    var tdTime = document.createElement('td');
+    tdTime.textContent = nowText();
+
+    var tdNote = document.createElement('td');
+    if (isDup) {
+      tdNote.textContent = '重复邮件号';
+      tdNote.style.color = '#a1200f';
+    } else {
+      tdNote.textContent = '登记成功';
+      tdNote.style.color = '#1b6b3a';
+    }
+
+    var tdOp = document.createElement('td');
+    tdOp.className = 'op';
+    var btnDel = document.createElement('button');
+    btnDel.type = 'button';
+    btnDel.className = 'btn-del';
+    btnDel.textContent = '删除';
+    btnDel.addEventListener('click', function () {
+      askDelete(tr);
+    });
+    tdOp.appendChild(btnDel);
+
+    tr.appendChild(tdIndex);
+    tr.appendChild(tdNo);
+    tr.appendChild(tdTime);
+    tr.appendChild(tdNote);
+    tr.appendChild(tdOp);
+    listBody.appendChild(tr);
+
+    if (isDup) { dup++; }
+    stat.textContent = '已接收 ' + received + ' 条';
+    stat.className = 'stat';
+    stat2.textContent = '重复 ' + dup + ' 条';
+    stat2.className = 'stat' + (dup > 0 ? ' bad' : '');
+    listCount.textContent = received;
+
+    listWrap.scrollTop = listWrap.scrollHeight;
+  }
+
+  function submit() {
+    var raw = input.value;
+    var value = raw.replace(/[\s\uFEFF\u00A0]/g, '');
+    if (value === '') {
+      addRow(raw, false);
+    } else {
+      var isDup = !!seen[value];
+      seen[value] = true;
+      addRow(value, isDup);
+    }
+    if (clearAfter.checked) {
+      input.value = '';
+    } else {
+      input.select();
+    }
+    input.focus();
+  }
+
+  function askDelete(tr) {
+    pendingRow = tr;
+    dlgIndex.textContent = tr.cells[0].textContent;
+    dlgNo.textContent = tr.cells[1].textContent;
+    mask.classList.add('show');
+    dlgCancel.focus();
+  }
+
+  function closeDialog() {
+    mask.classList.remove('show');
+    pendingRow = null;
+    input.focus();
+  }
+
+  function doDelete() {
+    if (!pendingRow) { return; }
+    var value = pendingRow.cells[1].textContent;
+    var note = pendingRow.cells[3].textContent;
+    var key = value === '(空)' ? '' : value;
+
+    pendingRow.parentNode.removeChild(pendingRow);
+
+    if (!seen[key]) {
+      received--;
+    }
+    if (note === '重复邮件号') {
+      dup--;
+      if (dup < 0) { dup = 0; }
+    }
+    stat.textContent = '已接收 ' + received + ' 条';
+    stat.className = 'stat';
+    stat2.textContent = '重复 ' + dup + ' 条';
+    stat2.className = 'stat' + (dup > 0 ? ' bad' : '');
+    listCount.textContent = received;
+
+    var rows = listBody.rows;
+    for (var i = 0; i < rows.length; i++) {
+      rows[i].cells[0].textContent = i + 1;
+    }
+
+    if (rows.length === 0) {
+      listTable.style.display = 'none';
+      emptyHint.style.display = '';
+    }
+
+    closeDialog();
+  }
+
+  document.getElementById('entryForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    submit();
+  });
+
+  input.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      submit();
+    }
+  });
+
+  document.getElementById('btnClear').addEventListener('click', function () {
+    received = 0;
+    dup = 0;
+    seen = Object.create(null);
+    listBody.innerHTML = '';
+    listTable.style.display = 'none';
+    emptyHint.style.display = '';
+    stat.textContent = '已接收 0 条';
+    stat2.textContent = '重复 0 条';
+    stat2.className = 'stat';
+    listCount.textContent = '0';
+    input.value = '';
+    closeDialog();
+    input.focus();
+  });
+
+  dlgCancel.addEventListener('click', closeDialog);
+  dlgOk.addEventListener('click', doDelete);
+  mask.addEventListener('click', function (e) {
+    if (e.target === mask) { closeDialog(); }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (!mask.classList.contains('show')) { return; }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeDialog();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      doDelete();
+    }
+  });
+
+  document.getElementById('btnRefocus').addEventListener('click', function () {
+    input.focus();
+  });
+
+  input.focus();
+})();
+</script>
+</body>
+</html>
