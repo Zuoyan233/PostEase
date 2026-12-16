@@ -14,7 +14,7 @@ param(
 )
 
 # 版本号
-$Script:AppVersion = 'Alpha v0.6'
+$Script:AppVersion = 'v0.6'
 
 # ---------- 设置加载：settings\settings.txt 为唯一配置来源，缺失时按 $defaults 重新生成 ----------
 function Initialize-AppSettings {
