@@ -96,7 +96,7 @@ $Script:Strings = @{
         LangOptionEn       = 'English'
         ChooseLanguage     = '请选择语言'
         Title              = '邮帮手更新器'
-        Copyright          = 'Copyright (C) {0} zuoyan. All rights reserved.'
+        Copyright          = 'Copyright (C) {0} Zuoyan233. All rights reserved.'
         LocalVersion       = '版本'
         NotDetected        = '未检测到'
         MenuTitle          = '请选择操作'
@@ -137,7 +137,6 @@ $Script:Strings = @{
         OverwriteCount     = '将覆盖 {0} 个文件'
         Extracting         = '正在解压'
         PackageVersion     = '包内版本'
-        Baseline           = '防回滚基准'
         RejectedDowngrade  = '已拒绝：目标版本 {0} 低于基准 {1}，禁止降级'
         NoKernelInPackage  = '已拒绝：包内无法读取其中的版本号，请检查包是否完整'
         VersionMismatch    = '已拒绝：包名版本 {0} 与目标版本 {1} 不一致'
@@ -181,7 +180,7 @@ $Script:Strings = @{
         LangOptionEn       = 'English'
         ChooseLanguage     = 'Choose your language'
         Title              = 'PostEase Updater'
-        Copyright          = 'Copyright (C) {0} zuoyan. All rights reserved.'
+        Copyright          = 'Copyright (C) {0} Zuoyan233. All rights reserved.'
         LocalVersion       = 'Version'
         NotDetected        = 'not detected'
         MenuTitle          = 'Choose an action'
@@ -222,7 +221,6 @@ $Script:Strings = @{
         OverwriteCount     = 'About to overwrite {0} file(s)'
         Extracting         = 'Extracting'
         PackageVersion     = 'Package version'
-        Baseline           = 'Baseline'
         RejectedDowngrade  = 'Rejected: target {0} is lower than baseline {1}, downgrade blocked'
         NoKernelInPackage  = 'Rejected: package version cannot be read, please check if the package is complete'
         VersionMismatch    = 'Rejected: package name version {0} does not match target version {1}'
@@ -334,7 +332,6 @@ function Show-ReleaseDetails {
 
 function Test-SupportsCursorPosition {
     if ([Console]::IsOutputRedirected) { return $false }
-    if ($Script:LegacyConsole) { return $false }
     try {
         [void][Console]::CursorTop
         return $true
@@ -389,7 +386,6 @@ function Complete-ProgressLine {
 
 function Test-InteractiveConsole {
     if ([Console]::IsInputRedirected -or [Console]::IsOutputRedirected) { return $false }
-    if ($Script:LegacyConsole) { return $false }
     try {
         [void][Console]::CursorLeft
         return $true
@@ -455,6 +451,31 @@ function Initialize-ConsoleHelper {
             '        int newMode = (mode & ~0x0040) | 0x0080;',
             '        return SetConsoleMode(h, newMode);',
             '    }',
+            '    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern bool SetCurrentConsoleFontEx(IntPtr hConsoleOutput, bool bMaximumWindowMode, ref CONSOLE_FONT_INFO_EX lpConsoleCurrentFontEx);',
+            '    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]',
+            '    public struct CONSOLE_FONT_INFO_EX {',
+            '        public int cbSize;',
+            '        public int nFont;',
+            '        public short dwFontSizeX;',
+            '        public short dwFontSizeY;',
+            '        public int FontFamily;',
+            '        public int FontWeight;',
+            '        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]',
+            '        public string FaceName;',
+            '    }',
+            '    public static bool SetTruetypeFont(string faceName, int sizeY) {',
+            '        IntPtr h = GetStdHandle(-11);',
+            '        if (h == IntPtr.Zero || h == (IntPtr)(-1)) { return false; }',
+            '        CONSOLE_FONT_INFO_EX f = new CONSOLE_FONT_INFO_EX();',
+            '        f.cbSize = Marshal.SizeOf(typeof(CONSOLE_FONT_INFO_EX));',
+            '        f.nFont = 0;',
+            '        f.dwFontSizeX = 0;',
+            '        f.dwFontSizeY = (short)sizeY;',
+            '        f.FontFamily = 54;',
+            '        f.FontWeight = 400;',
+            '        f.FaceName = faceName;',
+            '        return SetCurrentConsoleFontEx(h, false, ref f);',
+            '    }',
             '}'
         ) -join "`n"
         Add-Type -TypeDefinition $src
@@ -476,9 +497,39 @@ function Disable-ConsoleQuickEdit {
     }
 }
 
+$Script:LegacyConsoleCompatDone = $false
+# 修复 Windows 7 / 8 / 8.1 老控制台：UTF-8（65001）回退 GBK（936），并写入 TrueType 中文字体
+function Set-LegacyConsoleCompat {
+    if ([Console]::IsOutputRedirected) { return }
+    if ($Script:LegacyConsoleCompatDone) { return }
+    if (-not $Script:LegacyConsole) { return }
+    $Script:LegacyConsoleCompatDone = $true
+    try {
+        if ([Console]::OutputEncoding.CodePage -eq 65001) {
+            [Console]::OutputEncoding = [System.Text.Encoding]::GetEncoding(936)
+            $OutputEncoding = [System.Text.Encoding]::GetEncoding(936)
+        }
+    }
+    catch {
+    }
+    try {
+        if ([Console]::InputEncoding.CodePage -ne 936) {
+            [void](chcp 936)
+        }
+    }
+    catch {
+    }
+    if (Initialize-ConsoleHelper) {
+        try {
+            [void][PostEaseConsoleHelper]::SetTruetypeFont('新宋体', 16)
+        }
+        catch {
+        }
+    }
+}
+
 function Set-ConsoleWindowSize {
     if ([Console]::IsOutputRedirected) { return }
-    if ($Script:LegacyConsole) { return }
     $w = [int]$Script:WindowWidth
     $h = [int]$Script:WindowHeight
     if ($w -le 0 -and $h -le 0) { return }
@@ -536,7 +587,7 @@ function Clear-ScreenSafely {
     }
 }
 
-# 方向键菜单：↑↓ 移动、Enter 确认、Esc 返回 -1（照 kernel.ps1 的 Show-ArrowMenu 简化版）
+# 方向键菜单（统一实现，Win7/8 老控制台与 Win10+ 现代化终端共用同一套布局）
 function Show-ArrowMenu {
     param(
         [string]$Title,
@@ -573,22 +624,32 @@ function Show-ArrowMenu {
     }
 
     Write-Host ''
-    $menuTop = [Console]::CursorTop
+    $menuTop = 0
+    try { $menuTop = [Console]::CursorTop } catch { $menuTop = 0 }
     $itemsTop = if ($hasTitle) { $menuTop + 2 } else { $menuTop }
     $hintTop = $itemsTop + $Items.Count
 
-    $paddedWidth = {
+    $safeWidth = {
+        param()
+        try {
+            return [Math]::Max(1, [Math]::Min([Console]::WindowWidth, [Console]::BufferWidth) - 3)
+        }
+        catch {
+            return 78
+        }
+    }
+
+    $paddedText = {
         param([string]$text)
-        $limit = [Math]::Max(1, [Math]::Min([Console]::WindowWidth, [Console]::BufferWidth) - 3)
+        $limit = & $safeWidth
         $displayWidth = Get-DisplayWidth $text
-        $padCount = [Math]::Max(0, $limit - $displayWidth)
-        return ($text + (' ' * $padCount))
+        return ($text + (' ' * [Math]::Max(0, $limit - $displayWidth)))
     }
 
     $clearLine = {
         param([int]$row)
         try {
-            $width = [Math]::Max(1, [Math]::Min([Console]::WindowWidth, [Console]::BufferWidth) - 3)
+            $width = & $safeWidth
             [Console]::SetCursorPosition(0, $row)
             Write-Host (' ' * $width) -NoNewline
             [Console]::SetCursorPosition(0, $row)
@@ -603,9 +664,14 @@ function Show-ArrowMenu {
             [Console]::SetCursorPosition(0, $row)
         }
         catch {
+            try {
+                if ($null -ne $fg) { Write-Host $text -ForegroundColor $fg }
+                else { Write-Host $text }
+            }
+            catch { }
             return
         }
-        $padText = & $paddedWidth $text
+        $padText = & $paddedText $text
         try {
             if ($null -ne $bg) {
                 if ($null -ne $fg) {
@@ -651,10 +717,11 @@ function Show-ArrowMenu {
         }
         & $clearLine $hintTop
         & $writeRow ($hintTop + 1) ('  ' + (Get-T 'ArrowHint')) 'DarkGray'
-        try { [Console]::SetCursorPosition(0, $hintTop + 1) } catch { }
+        try { [Console]::SetCursorPosition(0, $hintTop + 2) } catch { }
     }
 
     & $renderAll $SelectedIndex
+    if ($OnSelectionChanged) { & $OnSelectionChanged $SelectedIndex }
 
     try { [Console]::CursorVisible = $false } catch { }
 
@@ -666,14 +733,14 @@ function Show-ArrowMenu {
                 ([ConsoleKey]::UpArrow) {
                     $SelectedIndex--
                     if ($SelectedIndex -lt 0) { $SelectedIndex = $Items.Count - 1 }
-                    if ($OnSelectionChanged) { & $OnSelectionChanged $SelectedIndex }
                     & $renderAll $SelectedIndex
+                    if ($OnSelectionChanged) { & $OnSelectionChanged $SelectedIndex }
                 }
                 ([ConsoleKey]::DownArrow) {
                     $SelectedIndex++
                     if ($SelectedIndex -ge $Items.Count) { $SelectedIndex = 0 }
-                    if ($OnSelectionChanged) { & $OnSelectionChanged $SelectedIndex }
                     & $renderAll $SelectedIndex
+                    if ($OnSelectionChanged) { & $OnSelectionChanged $SelectedIndex }
                 }
                 ([ConsoleKey]::Enter) {
                     if ($OnSelectionChanged) { & $OnSelectionChanged $SelectedIndex }
@@ -1317,7 +1384,6 @@ function Invoke-RestoreBackupMenu {
         Write-Line ((Get-T 'AutoSelectBackup') + ': ' + $archives[0].Name) 'Gray'
     }
     else {
-        Write-Host ''
         $items = @()
         foreach ($a in $archives) {
             $sizeKb = [Math]::Round($a.Length / 1KB, 1)
@@ -1327,6 +1393,7 @@ function Invoke-RestoreBackupMenu {
 
         $index = Show-ArrowMenu -Title (Get-T 'RestoreChoose') -Items $items -SelectedIndex 0
         if ($index -lt 0 -or $index -eq $archives.Count) {
+            Write-Host ''
             Write-Line (Get-T 'Cancelled') 'Yellow'
             return 1
         }
@@ -1702,9 +1769,6 @@ function Update-FromPackage {
         }
 
         $baseline = Get-ProgressFloor -InstalledVersion $InstalledVersion
-        if ($baseline) {
-            Write-Row (Get-T 'Baseline') $baseline 'Gray'
-        }
 
         if (-not (Assert-NameVersionConsistency -PackageName $PackageName -TargetVersion $targetVersion -ExpectedVersion $ExpectedVersion)) {
             return 3
@@ -1790,7 +1854,6 @@ function Invoke-OnlineUpdate {
         }
         if ($cmp -gt 0) {
             $baseline = Get-ProgressFloor -InstalledVersion $InstalledVersion
-            Write-Row (Get-T 'Baseline') $baseline 'Gray'
             Write-Line ('  ' + ((Get-T 'RejectedDowngrade') -f $release.TagName, $baseline)) 'Red'
             return 3
         }
@@ -1945,6 +2008,7 @@ function Invoke-LocalUpdate {
             $index = Show-ArrowMenu -Items $items -SelectedIndex 0
 
             if ($index -lt 0 -or $index -eq $packages.Count) {
+                Write-Host ''
                 Write-Line (Get-T 'Cancelled') 'Yellow'
                 return 1
             }
@@ -1954,6 +2018,7 @@ function Invoke-LocalUpdate {
     }
 
     if (-not $zipPath) {
+        Write-Host ''
         Write-Line (Get-T 'Cancelled') 'Yellow'
         return 1
     }
@@ -1973,8 +2038,6 @@ function Invoke-LocalUpdate {
             }
             if ($cmp -gt 0) {
                 $baseline = Get-ProgressFloor -InstalledVersion $InstalledVersion
-                Write-Host ''
-                Write-Row (Get-T 'Baseline') $baseline 'Gray'
                 Write-Line (((Get-T 'RejectedDowngrade') -f $peekVersion, $baseline)) 'Red'
                 return 3
             }
@@ -2254,6 +2317,7 @@ function Show-FinalHint {
 # 顶层入口：错误写日志式提示后返回退出码
 try {
     Disable-ConsoleQuickEdit
+    Set-LegacyConsoleCompat
     $installed = Resolve-InstalledVersion
     if ($Mode -ne 'interactive') { Reset-ConsoleWindowFrame }
     switch ($Mode) {
