@@ -2,19 +2,19 @@
 
 A PowerShell-based China Post processing assistant that gathers repetitive tracking-number tasks — lookup, dispatching, marking, region filtering, segment assist, barcode display, and modify assist — into a single arrow-key menu.
 
-> This is the English version. The Simplified Chinese version is in [README.zh-CN.md](README.zh.md).
+> This is the English version. The Simplified Chinese version is in [README.zh-CN.md](README.zh-CN.md).
 
 ---
 
 ## 1. Overview
 
-PostEase is implemented in a single script, [kernel.ps1](kernel.ps1). It provides **seven features** that share one arrow-key menu, Excel/CSV reading, logging, localization, console title/icon/size handling, and one permanent global keyboard hook. Every feature is entered from the main menu; there is no separate executable.
+PostEase is implemented in a single program, [kernel.ps1](kernel.ps1). It provides **seven features** that share one arrow-key menu, Excel/CSV reading, logging, localization, console title/icon/size handling, and one permanent global keyboard hook. Every feature is entered from the main menu; there is no separate executable.
 
 The main menu has nine items: tracking lookup, automatic dispatch, mail marker assist, region mail filter, segment assist, mail barcode generation, mail modify assist, plus "Help" and "Exit" under an "Other options" group.
 
 ## 2. Features
 
-| # | Feature | Description |
+| # | Feature | Deprogramion |
 |---|---|---|
 | 1 | Tracking lookup | Read the Source and Dispatched workbooks, dedupe inside Source, compare, and export numbers found only in Source as CSV |
 | 2 | Automatic dispatch | Per item: focus the mail input box → paste → wait the gap → Enter → fake pointers click in turn → next item. Space pauses, Esc aborts, unfinished items are exported |
@@ -42,13 +42,13 @@ Shared behaviour:
 | Encoding | `kernel.ps1` must be UTF-8 with BOM; the launcher runs `chcp 65001` |
 
 >[!Warning]
->Windows PowerShell 6.x is not supported , Use PowerShell 5.1 or PowerShell 7 higher version instead.
+>Windows PowerShell 6.x is not supported. Use Windows PowerShell 5.1 or Windows PowerShell 7 higher version instead.
 
 
 If PowerShell is missing, the launcher prints official download links; open them in a browser, install, then reboot:
 
 - Windows PowerShell 5.1: <https://www.microsoft.com/en-us/download/details.aspx?id=54616>
-- PowerShell 7 (recommended on Windows 10 / 11, MSI install guide): <https://learn.microsoft.com/zh-cn/powershell/scripting/install/install-powershell-on-windows?view=powershell-7.6#msi>
+- Windows PowerShell 7 (recommended on Windows 10 / 11, MSI install guide): <https://learn.microsoft.com/zh-cn/powershell/programing/install/install-powershell-on-windows?view=powershell-7.6#msi>
 
 ## 4. Quick Start
 
@@ -57,7 +57,7 @@ If PowerShell is missing, the launcher prints official download links; open them
 3. Use UP/DOWN to move, Enter to confirm, Esc to go back, and pick a feature.
 4. Most features require "Select table file" before "Start"; rehearse first with the `testdata\` samples and `模拟测试内网页.html`.
 
-The script can also be run directly (execution policy permitting):
+The program can also be run directly (execution policy permitting):
 
 ```powershell
 pwsh -NoProfile -ExecutionPolicy Bypass -File ".\kernel.ps1"
@@ -67,9 +67,9 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File ".\kernel.ps1"
 
 Configuration lives in `settings\settings.txt` (`Key = Value` lines, `#` comments, UTF-8 BOM). It is the single source of configuration; deleting it regenerates the file from built-in defaults, and missing keys are backfilled at their template positions on upgrade without ever overwriting user values.
 
-Key settings (defaults taken from the in-script `$defaults` table):
+Key settings (defaults taken from the in-program `$defaults` table):
 
-| Key | Default | Description |
+| Key | Default | Deprogramion |
 |---|---|---|
 | `UiLang` | `zh` | UI language |
 | `PinToTop` | `true` | Keep the console on top |
@@ -113,13 +113,17 @@ All exports are UTF-8 **with BOM** so Excel renders Chinese correctly.
 
 ```
 PostEase\
-├── kernel.ps1                              Main script (the only code file)
-├── 启动邮帮手 - Launch PostEase.cmd        Double-click entry: probes PowerShell, then runs the script
+├── kernel.ps1                              Main program (the only code file)
+├── updater.ps1                             Update version program
+├── 检查更新 - Check Update.cmd             Start check for updates
+├── 启动邮帮手 - Launch PostEase.cmd        Double-click entry: probes PowerShell, then runs the program
 ├── AGENTS.md                               Development rules for AI assistants (English)
 ├── README.md                               This file (English, default entry)
 ├── README.zh.md                            Simplified Chinese README
 ├── icon\32x32.ico                          Console / taskbar icon applied at startup
 ├── settings\settings.txt                   All user configuration (auto-generated on first run)
+├── report\execution_log.log                Execution log (deleted and recreated each session)
+├── result\                                 Output results (index, tracking number, source row, file name)
 ├── testdata\                               Test data and the local mock page
 ```
 
@@ -131,7 +135,7 @@ PostEase\
 | "No spreadsheet component" when reading xlsx | Install WPS Office or Microsoft Excel; if WPS is installed, enable the "Microsoft Office compatible" components |
 | Space / Esc not responding | Run in a normal foreground terminal; when the global keyboard hook cannot install, the feature reports unavailability |
 | Text pasted into the wrong place | Do not switch windows or click elsewhere during a run; press Esc to abort first |
-| Console rendering issues on Win7 | The script switches the codepage to 936 and sets a TrueType font automatically; check `report\execution_log.log` if issues persist |
+| Console rendering issues on Win7 / Win8.x | The program switches the codepage to 936 and sets a TrueType font automatically; check `report\execution_log.log` if issues persist |
 
 ## 9. Boundaries
 

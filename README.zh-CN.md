@@ -8,7 +8,7 @@
 
 ## 1. 项目简介
 
-**邮帮手（PostEase）** 由单个脚本 [kernel.ps1](kernel.ps1) 实现，提供 **七个功能**，它们共用菜单、表格读取、日志、多语言、控制台标题/图标/尺寸，以及同一个常驻的全局键盘钩子。全部功能通过方向键主菜单进入，没有独立子程序。
+**邮帮手（PostEase）** 由单个程序 [kernel.ps1](kernel.ps1) 实现，提供 **七个功能**，它们共用菜单、表格读取、日志、多语言、控制台标题/图标/尺寸，以及同一个常驻的全局键盘钩子。全部功能通过方向键主菜单进入，没有独立子程序。
 
 主菜单共 9 项：「查询遗漏未封发邮件」「自动配发邮件」「标识邮件辅助」「省市区邮件筛选」「下段辅助」「邮件条码生成」「邮件修改辅助」，以及「其它选项」分组下的「使用说明」「退出程序」。
 
@@ -35,19 +35,19 @@
 
 | 项目 | 要求 |
 |---|---|
-| 操作系统 | Windows 7 及以上（兼容 Win7/Win8.x 老旧控制台） |
+| 操作系统 | Windows 7 及以上（兼容 Win7 / Win8.x 老旧控制台） |
 | 运行环境 | Windows PowerShell 5.1 或 PowerShell 7 以上更高版本 |
-| 表格读取 | `.csv` 由脚本原生解析，无需办公软件；`.xlsx/.xls/.xlsm` 需要本机安装 Microsoft Excel 或 WPS 表格 |
+| 表格读取 | `.csv` 由程序原生解析，无需办公软件；`.xlsx/.xls/.xlsm` 需要本机安装 Microsoft Excel 或 WPS 表格 |
 | 注入类功能 | 自动配发 / 标识 / 下段 / 修改需要前台桌面会话（会注入真实按键与鼠标动作），无头或远程环境不可用 |
 | 编码 | `kernel.ps1` 必须为 UTF-8 with BOM；启动器使用 `chcp 65001` |
 
 >[!Warning]
-> Windows PowerShell 6.x 不支持部分特性，硬性要求使用 Powershell 5.1 或 PowerShell 7 以上更高版本。
+> Windows PowerShell 6.x 不支持部分特性，硬性要求使用 Windows PowerShell 5.1 或 Windows PowerShell 7 以上更高版本。
 
 若本机缺少 PowerShell，启动器会提示官方下载地址，用浏览器打开链接安装后重启即可：
 
 - Windows PowerShell 5.1：<https://www.microsoft.com/en-us/download/details.aspx?id=54616>
-- PowerShell 7（Windows 10 / 11 推荐，含 MSI 安装步骤）：<https://learn.microsoft.com/zh-cn/powershell/scripting/install/install-powershell-on-windows?view=powershell-7.6#msi>
+- Windows PowerShell 7（Windows 10 / 11 推荐，含 MSI 安装步骤）：<https://learn.microsoft.com/zh-cn/powershell/scripting/install/install-powershell-on-windows?view=powershell-7.6#msi>
 
 ## 4. 快速开始
 
@@ -56,7 +56,7 @@
 3. 用 ↑ ↓ 移动光标、Enter 确认、Esc 返回主页，选择需要的功能。
 4. 大部分功能先「选择表格」，再「开始 xxx」；首次使用建议先在 `testdata\` 的样例与 `模拟测试内网页.html` 上演练。
 
-也可以直接运行脚本（需允许执行策略）：
+也可以直接运行程序（需允许执行策略）：
 
 ```powershell
 pwsh -NoProfile -ExecutionPolicy Bypass -File ".\kernel.ps1"
@@ -66,7 +66,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File ".\kernel.ps1"
 
 配置位于 `settings\settings.txt`（`Key = Value`，`#` 注释，UTF-8 BOM）。该文件是唯一配置来源，被删除时会按内置默认值重新生成；升级时缺失的键会在模板对应位置自动补齐，用户已填写的值不会被覆盖。
 
-主要键值（默认值取自脚本内 `$defaults`）：
+主要键值（默认值取自程序内 `$defaults`）：
 
 | 键 | 默认值 | 说明 |
 |---|---|---|
@@ -112,13 +112,17 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File ".\kernel.ps1"
 
 ```
 PostEase\
-├── kernel.ps1                              主脚本（唯一代码文件）
-├── 启动邮帮手 - Launch PostEase.cmd        双击入口：探测 PowerShell 版本后运行脚本
+├── kernel.ps1                              主程序（唯一代码文件）
+├── updater.ps1                             更新版本程序
+├── 检查更新 - Check Update.cmd             启动检查更新
+├── 启动邮帮手 - Launch PostEase.cmd        双击入口：探测 PowerShell 版本后运行程序
 ├── AGENTS.md                               面向 AI 助手的开发规范文档（英文）
 ├── README.md                               英文版说明（默认入口）
 ├── README.zh.md                            本文件（简体中文版）
 ├── icon\32x32.ico                          启动时应用的控制台 / 任务栏图标
 ├── settings\settings.txt                   全部用户配置（首次运行自动生成）
+├── report\execution_log.log                运行时志（清空重建）
+├── result\                                 输出结果（序号、邮件号码、源表行号、文件名）
 ├── testdata\                               测试数据与本地模拟页面
 ```
 
@@ -130,7 +134,7 @@ PostEase\
 | 读 xlsx 提示未检测到表格软件 | 安装 WPS Office 或 Microsoft Excel；已装 WPS 时勾选「兼容 Microsoft Office」组件 |
 | 空格 / Esc 无响应 | 需在正常前台终端运行；全局键盘钩子安装失败时功能会提示不可用 |
 | 配发内容贴错位置 | 运行期间不要切换窗口或点击其它控件，先按 Esc 中止再操作 |
-| Win7 控制台显示异常 | 脚本会自动切换代码页到 936 并设置 TrueType 字体，如仍异常请查看日志 `report\execution_log.log` |
+| Win7 / Win8.x 控制台显示异常 | 程序会自动切换代码页到 936 并设置 TrueType 字体，如仍异常请查看日志 `report\execution_log.log` |
 
 ## 9. 边界与注意事项
 
