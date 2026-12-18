@@ -35,6 +35,18 @@ $Script:GitHubRepo = 'PostEase' # 仓库名称
 $Script:GitHubApiBase = 'https://api.github.com' # 远程仓库基础 URL
 $Script:GitHubWebBase = 'https://github.com' # 远程仓库 Web URL
 
+# 统一退出码：所有模式与提示语共用同一套语义，避免散落的魔法数字
+$Script:ExitCode = [pscustomobject]@{
+    Success     = 0 # 已完成更新 / 检查完成
+    Failed      = 1 # 查询或下载失败、用户取消
+    NoSource    = 2 # 无可用更新源（无 release 或离线包）
+    Blocked     = 3 # 防回滚拒绝
+    Restored    = 4 # 恢复备份成功
+    RestoreFail = 5 # 恢复备份失败
+    UpToDate    = 6 # 已是最高版本
+    Skipped     = 7 # 用户放弃安装
+}
+
 if (-not $Owner) { $Owner = $Script:GitHubOwner }
 if (-not $Repo) { $Repo = $Script:GitHubRepo }
 
@@ -869,6 +881,33 @@ function Compare-AppVersion {
     return 0
 }
 
+# 统一提取脚本文本中的 $Script:AppVersion 声明值（所有版本探测共用同一正则）
+function Read-AppVersionFromText {
+    param([string]$Text)
+    if (-not $Text) { return '' }
+    $m = [regex]::Match($Text, "AppVersion\s*=\s*'([^']*)'")
+    if ($m.Success) { return $m.Groups[1].Value }
+    return ''
+}
+
+# 读取 zip 条目文本：条目缺失或读取失败返回空串，由调用方决定语义
+function Read-ZipEntryText {
+    param($Archive, $EntrySelector)
+    $entry = & $EntrySelector $Archive
+    if (-not $entry) { return '' }
+    $reader = $null
+    try {
+        $reader = New-Object System.IO.StreamReader($entry.Open())
+        return $reader.ReadToEnd()
+    }
+    catch {
+        return ''
+    }
+    finally {
+        if ($reader) { $reader.Dispose() }
+    }
+}
+
 # ---------- 防回滚：以"历史最高版本"为硬下限，任何降级一律拒绝 ----------
 # 不落盘任何独立记录文件：历史最高版本从现存备份 zip 内留存的 kernel.ps1 读取
 
@@ -888,17 +927,11 @@ function Get-BackupArchiveVersion {
     }
 
     try {
-        $target = $archive.Entries | Where-Object { $_.FullName -eq 'kernel.ps1' } | Select-Object -First 1
-        if (-not $target) { return '' }
-        $reader = New-Object System.IO.StreamReader($target.Open())
-        try {
-            $text = $reader.ReadToEnd()
+        $text = Read-ZipEntryText -Archive $archive -EntrySelector {
+            param($a)
+            $a.Entries | Where-Object { $_.FullName -eq 'kernel.ps1' } | Select-Object -First 1
         }
-        finally {
-            $reader.Dispose()
-        }
-        $m = [regex]::Match($text, "AppVersion\s*=\s*'([^']*)'")
-        if ($m.Success) { return $m.Groups[1].Value }
+        return (Read-AppVersionFromText -Text $text)
     }
     catch {
     }
@@ -1029,8 +1062,7 @@ function Get-AppVersionFromFile {
     }
     try {
         $text = [System.IO.File]::ReadAllText($ScriptPath)
-        $m = [regex]::Match($text, "AppVersion\s*=\s*'([^']*)'")
-        if ($m.Success) { return $m.Groups[1].Value }
+        return (Read-AppVersionFromText -Text $text)
     }
     catch {
     }
@@ -1056,6 +1088,25 @@ function Get-HttpStatusCode {
         $exception = $exception.InnerException
     }
     return 0
+}
+
+# 统一诊断查询失败：403/429 归为限流，并附上令牌与网络提示
+function Write-QueryFailure {
+    param($ErrorRecord, [switch]$IncludeNoTokenHint)
+    $statusCode = Get-HttpStatusCode $ErrorRecord
+    if ($statusCode -eq 403 -or $statusCode -eq 429) {
+        Write-Line ((Get-T 'QueryFailed') + ': ' + (Get-T 'RateLimited')) 'Red'
+        if ($IncludeNoTokenHint -and -not $env:GITHUB_TOKEN) {
+            Write-Line (Get-T 'RateLimitNoToken') 'Yellow'
+        }
+        return
+    }
+    if ($statusCode -eq 0) {
+        Write-Line ((Get-T 'QueryFailed') + ': ' + $ErrorRecord.Exception.Message) 'Red'
+        Write-Line (Get-T 'CheckNetwork') 'Yellow'
+        return
+    }
+    Write-Line ((Get-T 'QueryFailed') + ': HTTP ' + $statusCode + ' - ' + $ErrorRecord.Exception.Message) 'Red'
 }
 
 function Invoke-GitHubApi {
@@ -1326,13 +1377,13 @@ function Invoke-RestoreBackup {
     Write-Line (Get-T 'RestoreHint') 'Yellow'
 
     $expanded = Expand-UpdatePackage -ZipPath $BackupPath
-    if (-not $expanded) { return 3 }
+    if (-not $expanded) { return $Script:ExitCode.RestoreFail }
 
     try {
         $fileList = Get-RestoreFileList -ContentRoot $expanded.ContentRoot
         if ($fileList.Count -eq 0) {
             Write-Line (Get-T 'NoInstallableFiles') 'Red'
-            return 2
+            return $Script:ExitCode.NoSource
         }
 
         Write-Host ''
@@ -1358,8 +1409,8 @@ function Invoke-RestoreBackup {
             }
         }
 
-        if ($failed) { return 1 }
-        return 0
+        if ($failed) { return $Script:ExitCode.RestoreFail }
+        return $Script:ExitCode.Restored
     }
     finally {
         if ($expanded -and (Test-Path -LiteralPath $expanded.TempRoot)) {
@@ -1375,7 +1426,7 @@ function Invoke-RestoreBackupMenu {
         Write-Host ''
         Write-Line (Get-T 'RestoreNoBackup') 'Yellow'
         Write-Line ((Get-T 'BackupDirTitle') + ': ' + $Script:BackupDir) 'DarkGray'
-        return 2
+        return $Script:ExitCode.NoSource
     }
 
     $backupPath = $null
@@ -1395,17 +1446,13 @@ function Invoke-RestoreBackupMenu {
         if ($index -lt 0 -or $index -eq $archives.Count) {
             Write-Host ''
             Write-Line (Get-T 'Cancelled') 'Yellow'
-            return 1
+            return $Script:ExitCode.Failed
         }
         $backupPath = $archives[$index].FullName
     }
 
     $result = Invoke-RestoreBackup -BackupPath $backupPath
-    switch ($result) {
-        0 { return 4 }
-        2 { return 2 }
-        default { return 5 }
-    }
+    return $result
 }
 
 # 解压 zip 到临时目录（自动处理单层根目录包裹的情况）
@@ -1620,19 +1667,8 @@ function Get-PackageVersionFromZip {
         $entries = @($archive.Entries | Where-Object { $_.Name -match '\.ps1$' })
         $entries = @($entries | Sort-Object { if ($_.Name -ieq 'kernel.ps1') { 0 } else { 1 } })
         foreach ($entry in $entries) {
-            $reader = $null
-            try {
-                $reader = New-Object System.IO.StreamReader($entry.Open())
-                $text = $reader.ReadToEnd()
-            }
-            catch {
-                continue
-            }
-            finally {
-                if ($reader) { $reader.Dispose() }
-            }
-            $m = [regex]::Match($text, "AppVersion\s*=\s*'([^']*)'")
-            if ($m.Success) { return $m.Groups[1].Value }
+            $version = Read-AppVersionFromText -Text (Read-ZipEntryText -Archive $archive -EntrySelector { param($a) $entry })
+            if ($version) { return $version }
         }
     }
     catch {
@@ -1656,22 +1692,11 @@ function Test-PackageKernelVersion {
         return ''
     }
     try {
-        $kernel = $archive.Entries | Where-Object { $_.Name -ieq 'kernel.ps1' } | Select-Object -First 1
-        if (-not $kernel) { return '' }
-        $reader = $null
-        try {
-            $reader = New-Object System.IO.StreamReader($kernel.Open())
-            $text = $reader.ReadToEnd()
+        $text = Read-ZipEntryText -Archive $archive -EntrySelector {
+            param($a)
+            $a.Entries | Where-Object { $_.Name -ieq 'kernel.ps1' } | Select-Object -First 1
         }
-        catch {
-            return ''
-        }
-        finally {
-            if ($reader) { $reader.Dispose() }
-        }
-        $m = [regex]::Match($text, "AppVersion\s*=\s*'([^']*)'")
-        if (-not $m.Success) { return '' }
-        return $m.Groups[1].Value
+        return (Read-AppVersionFromText -Text $text)
     }
     catch {
         return ''
@@ -1751,13 +1776,13 @@ function Update-FromPackage {
     $preflightVersion = Test-PackageKernelVersion -ZipPath $ZipPath
     if (-not $preflightVersion) {
         Write-Line (Get-T 'NoKernelInPackage') 'Red'
-        return 3
+        return $Script:ExitCode.Blocked
     }
 
     Write-Row (Get-T 'Extracting') $ZipPath 'Gray'
 
     $expanded = Expand-UpdatePackage -ZipPath $ZipPath
-    if (-not $expanded) { return 1 }
+    if (-not $expanded) { return $Script:ExitCode.Failed }
 
     try {
         $targetVersion = Get-PackageVersion -ContentRoot $expanded.ContentRoot
@@ -1771,17 +1796,17 @@ function Update-FromPackage {
         $baseline = Get-ProgressFloor -InstalledVersion $InstalledVersion
 
         if (-not (Assert-NameVersionConsistency -PackageName $PackageName -TargetVersion $targetVersion -ExpectedVersion $ExpectedVersion)) {
-            return 3
+            return $Script:ExitCode.Blocked
         }
 
         if (-not (Assert-NoRollback -TargetVersion $targetVersion -BaselineVersion $baseline)) {
-            return 3
+            return $Script:ExitCode.Blocked
         }
 
         if ($InstalledVersion -and $targetVersion) {
             $cmp = Compare-AppVersion -Left $InstalledVersion -Right $targetVersion
             if ($cmp -ge 0) {
-                return 6
+                return $Script:ExitCode.UpToDate
             }
         }
 
@@ -1791,13 +1816,13 @@ function Update-FromPackage {
                     Where-Object { $_.Extension -ne '.txt' } |
                     Remove-Item -Force -ErrorAction SilentlyContinue
             }
-            return 0
+            return $Script:ExitCode.Success
         }
-        return 1
+        return $Script:ExitCode.Failed
     }
     catch {
         Write-Line ((Get-T 'UpdateError') -f $_.Exception.Message) 'Red'
-        return 1
+        return $Script:ExitCode.Failed
     }
     finally {
         if ($expanded -and (Test-Path -LiteralPath $expanded.TempRoot)) {
@@ -1824,19 +1849,13 @@ function Invoke-OnlineUpdate {
     }
     catch {
         Complete-ProgressLine '' 'Red'
-        $statusCode = Get-HttpStatusCode $_
-        if ($statusCode -eq 403 -or $statusCode -eq 429) {
-            Write-Line ((Get-T 'QueryFailed') + ': ' + (Get-T 'RateLimited')) 'Red'
-        }
-        else {
-            Write-Line ((Get-T 'QueryFailed') + ': ' + $_.Exception.Message) 'Red'
-        }
-        return 1
+        Write-QueryFailure $_
+        return $Script:ExitCode.Failed
     }
 
     if (-not $release) {
         Write-Line (Get-T 'NoRelease') 'Yellow'
-        return 2
+        return $Script:ExitCode.NoSource
     }
 
     $latestText = $release.TagName
@@ -1850,12 +1869,12 @@ function Invoke-OnlineUpdate {
     if ($InstalledVersion) {
         $cmp = Compare-AppVersion -Left $InstalledVersion -Right $release.TagName
         if ($cmp -eq 0) {
-            return 6
+            return $Script:ExitCode.UpToDate
         }
         if ($cmp -gt 0) {
             $baseline = Get-ProgressFloor -InstalledVersion $InstalledVersion
             Write-Line ('  ' + ((Get-T 'RejectedDowngrade') -f $release.TagName, $baseline)) 'Red'
-            return 3
+            return $Script:ExitCode.Blocked
         }
     }
 
@@ -1866,13 +1885,13 @@ function Invoke-OnlineUpdate {
 
     if (-not $asset) {
         Write-Line (Get-T 'OnlineNoAsset') 'Yellow'
-        return 2
+        return $Script:ExitCode.NoSource
     }
 
     if ($ConfirmBeforeInstall) {
         $confirm = Read-UpdateConfirmChoice
         if ($confirm -ne 0) {
-            return 7
+            return $Script:ExitCode.Skipped
         }
     }
 
@@ -1906,7 +1925,7 @@ function Invoke-OnlineUpdate {
     catch {
         Write-Line ((Get-T 'DownloadFailed') + ': ' + $_.Exception.Message) 'Red'
         if (Test-Path -LiteralPath $tempZip) { Remove-Item -LiteralPath $tempZip -Force -ErrorAction SilentlyContinue }
-        return 1
+        return $Script:ExitCode.Failed
     }
 
     try {
@@ -1937,6 +1956,7 @@ function Get-LocalPackages {
             Version         = $rawVersion
             VersionNormalized = $normalized
             SizeKb          = [Math]::Round($_.Length / 1KB, 1)
+            VersionKey      = $(if ($rawVersion) { Format-CompareVersion $rawVersion } else { '' })
             IsValid         = [bool]$m.Success
         }
     }
@@ -1972,23 +1992,12 @@ function Invoke-LocalUpdate {
             Write-Host ''
             Write-Line (Get-T 'NoValidPackage') 'Yellow'
             Write-Line ((Get-T 'DirPromptTitle') + ': ' + $Script:UpdateDir) 'DarkGray'
-            return 2
+            return $Script:ExitCode.NoSource
         }
 
-        $sorted = @()
-        foreach ($p in $packages) {
-            $insertAt = $sorted.Count
-            for ($i = 0; $i -lt $sorted.Count; $i++) {
-                if ((Compare-AppVersion -Left $p.Version -Right $sorted[$i].Version) -gt 0) {
-                    $insertAt = $i
-                    break
-                }
-            }
-            $newList = @()
-            if ($insertAt -gt 0) { $newList += $sorted[0..($insertAt - 1)] }
-            $newList += $p
-            if ($insertAt -lt $sorted.Count) { $newList += $sorted[$insertAt..($sorted.Count - 1)] }
-            $sorted = $newList
+        $sorted = @($packages)
+        if ($sorted.Count -gt 1) {
+            $sorted = @($sorted | Sort-Object -Property @{ Expression = { [string]$_.VersionKey } } -Descending)
         }
         $packages = @($sorted)
 
@@ -2010,7 +2019,7 @@ function Invoke-LocalUpdate {
             if ($index -lt 0 -or $index -eq $packages.Count) {
                 Write-Host ''
                 Write-Line (Get-T 'Cancelled') 'Yellow'
-                return 1
+                return $Script:ExitCode.Failed
             }
 
             $zipPath = $packages[$index].Path
@@ -2020,11 +2029,11 @@ function Invoke-LocalUpdate {
     if (-not $zipPath) {
         Write-Host ''
         Write-Line (Get-T 'Cancelled') 'Yellow'
-        return 1
+        return $Script:ExitCode.Failed
     }
     if (-not (Test-Path -LiteralPath $zipPath -PathType Leaf)) {
         Write-Line ((Get-T 'PackageNotFound') + ': ' + $zipPath) 'Red'
-        return 1
+        return $Script:ExitCode.Failed
     }
 
     if ($InstalledVersion) {
@@ -2034,12 +2043,12 @@ function Invoke-LocalUpdate {
             Write-Row (Get-T 'PackageVersion') $peekVersion 'Gray'
             $cmp = Compare-AppVersion -Left $InstalledVersion -Right $peekVersion
             if ($cmp -eq 0) {
-                return 6
+                return $Script:ExitCode.UpToDate
             }
             if ($cmp -gt 0) {
                 $baseline = Get-ProgressFloor -InstalledVersion $InstalledVersion
                 Write-Line (((Get-T 'RejectedDowngrade') -f $peekVersion, $baseline)) 'Red'
-                return 3
+                return $Script:ExitCode.Blocked
             }
         }
     }
@@ -2047,7 +2056,7 @@ function Invoke-LocalUpdate {
     if ($ConfirmBeforeInstall) {
         $confirm = Read-UpdateConfirmChoice
         if ($confirm -ne 0) {
-            return 7
+            return $Script:ExitCode.Skipped
         }
     }
 
@@ -2072,27 +2081,14 @@ function Invoke-Updater {
     }
     catch {
         Complete-ProgressLine '' 'Red'
-        $statusCode = Get-HttpStatusCode $_
-        if ($statusCode -eq 403 -or $statusCode -eq 429) {
-            Write-Line ((Get-T 'QueryFailed') + ': ' + (Get-T 'RateLimited')) 'Red'
-            if (-not $env:GITHUB_TOKEN) {
-                Write-Line (Get-T 'RateLimitNoToken') 'Yellow'
-            }
-        }
-        elseif ($statusCode -eq 0) {
-            Write-Line ((Get-T 'QueryFailed') + ': ' + $_.Exception.Message) 'Red'
-            Write-Line (Get-T 'CheckNetwork') 'Yellow'
-        }
-        else {
-            Write-Line ((Get-T 'QueryFailed') + ': HTTP ' + $statusCode + ' - ' + $_.Exception.Message) 'Red'
-        }
-        return 1
+        Write-QueryFailure $_ -IncludeNoTokenHint
+        return $Script:ExitCode.Failed
     }
 
     if (-not $release) {
         Write-Host ''
         Write-Line (Get-T 'NoRelease') 'Yellow'
-        return 2
+        return $Script:ExitCode.NoSource
     }
 
     $latestVersion = $release.TagName
@@ -2125,7 +2121,7 @@ function Invoke-Updater {
         Write-Line (Get-T 'AssetsEmpty') 'DarkGray'
     }
 
-    return 0
+    return $Script:ExitCode.Success
 }
 
 # ---------- 模式分发 ----------
@@ -2203,7 +2199,8 @@ function Read-UpdateConfirmChoice {
 
 function Test-ResultNeedsExit {
     param([int]$Result)
-    return (@(0, 1, 3, 4, 5) -contains $Result)
+    $c = $Script:ExitCode
+    return (@($c.Success, $c.Failed, $c.Blocked, $c.Restored, $c.RestoreFail) -contains $Result)
 }
 
 function Invoke-Interactive {
@@ -2215,7 +2212,7 @@ function Invoke-Interactive {
     Reset-ConsoleWindowFrame
 
     if (-not (Show-LanguageMenu)) {
-        return 0
+        return $Script:ExitCode.Success
     }
     Set-UpdaterTitle
 
@@ -2231,7 +2228,7 @@ function Invoke-Interactive {
         switch ($index) {
             0 {
                 $channelIndex = Read-ChannelChoice
-                if ($channelIndex -lt 0) { return 0 }
+                if ($channelIndex -lt 0) { return $Script:ExitCode.Success }
                 $channel = if ($channelIndex -eq 1) { 'prerelease' } else { 'stable' }
                 $result = Invoke-OnlineUpdate -InstalledVersion $installed -Channel $channel -ConfirmBeforeInstall
                 Show-FinalHint -Result $result -Kind 'online'
@@ -2260,10 +2257,10 @@ function Invoke-Interactive {
                 Wait-BeforeReturn
             }
             3 {
-                return 0
+                return $Script:ExitCode.Success
             }
             default {
-                return 0
+                return $Script:ExitCode.Success
             }
         }
     }
@@ -2285,33 +2282,16 @@ function Wait-BeforeClose {
 
 function Show-FinalHint {
     param([int]$Result, [string]$Kind)
+    $c = $Script:ExitCode
     Write-Host ''
-    switch ($Result) {
-        0 {
-            Write-Line (Get-T 'FinalDone') 'Green'
-        }
-        1 {
-            Write-Line (Get-T 'FinalFailedHint') 'Yellow'
-        }
-        2 {
-            Write-Line (Get-T 'FinalNoSource') 'Yellow'
-        }
-        3 {
-            Write-Line (Get-T 'FinalBlockedHint') 'Yellow'
-        }
-        4 {
-            Write-Line (Get-T 'RestoreDone') 'Green'
-        }
-        5 {
-            Write-Line (Get-T 'RestoreFailed') 'Red'
-        }
-        6 {
-            Write-Line (Get-T 'StatusUpToDate') 'Green'
-        }
-        7 {
-            Write-Line (Get-T 'UpdateSkipped') 'Yellow'
-        }
-    }
+    if ($Result -eq $c.Success) { Write-Line (Get-T 'FinalDone') 'Green' }
+    elseif ($Result -eq $c.Failed) { Write-Line (Get-T 'FinalFailedHint') 'Yellow' }
+    elseif ($Result -eq $c.NoSource) { Write-Line (Get-T 'FinalNoSource') 'Yellow' }
+    elseif ($Result -eq $c.Blocked) { Write-Line (Get-T 'FinalBlockedHint') 'Yellow' }
+    elseif ($Result -eq $c.Restored) { Write-Line (Get-T 'RestoreDone') 'Green' }
+    elseif ($Result -eq $c.RestoreFail) { Write-Line (Get-T 'RestoreFailed') 'Red' }
+    elseif ($Result -eq $c.UpToDate) { Write-Line (Get-T 'StatusUpToDate') 'Green' }
+    elseif ($Result -eq $c.Skipped) { Write-Line (Get-T 'UpdateSkipped') 'Yellow' }
 }
 
 # 顶层入口：错误写日志式提示后返回退出码
@@ -2355,5 +2335,5 @@ try {
 catch {
     Write-Host ''
     Write-Line ((Get-T 'UpdaterError') + ': ' + $_.Exception.Message) 'Red'
-    exit 3
+    exit $Script:ExitCode.Blocked
 }
