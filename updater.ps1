@@ -16,7 +16,7 @@ param(
 
 # ---------- 配置参数 ----------
 
-# 覆盖保护名单：这些目录/文件属于用户数据或运行产出，更新时永不覆盖
+# 升级保护名单：这些目录/文件属于用户数据或运行产出，升级时永不写入
 $Script:ProtectedNames = @('settings', 'report', 'result', 'update', 'backup', '.git')
 
 # 备份黑名单：以下目录全部排除，其余目录内容一律纳入备份
@@ -121,6 +121,7 @@ $Script:Strings = @{
         MenuRestore        = '还原备份（从 backup 目录恢复文件）'
         MenuExit           = '退出更新器'
         ArrowHint          = '使用 ↑ ↓ 方向键选择，按 Enter 确认，按 Esc 退出'
+        ChannelHint        = '使用 ↑ ↓ 方向键选择，按 Enter 确认，按 Esc 返回主菜单'
         LatestVersion      = '最新版本'
         Source             = '来源'
         ReleaseTitle       = '名称'
@@ -130,6 +131,7 @@ $Script:Strings = @{
         ConfirmUpdateTitle = '检测到新版本，是否立即更新？'
         ConfirmUpdateYes   = '立即更新'
         ConfirmUpdateNo    = '暂不更新'
+        ConfirmUpdateLog   = '查看更新日志'
         UpdateSkipped      = '已跳过更新'
         StatusUpToDate     = '您已是最新版本'
         PreTag             = '预发布'
@@ -146,18 +148,19 @@ $Script:Strings = @{
         BackupTitle        = '备份'
         NothingToBackup    = '无既有文件需要备份（首次安装）'
         BackedUpHint       = '旧版本已备份'
-        OverwriteCount     = '将覆盖 {0} 个文件'
+        OverwriteCount     = '将升级 {0} 个文件'
+        DeleteCount        = '将删除 {0} 个文件'
         Extracting         = '正在解压'
         PackageVersion     = '包内版本'
         RejectedDowngrade  = '已拒绝：目标版本 {0} 低于基准 {1}，禁止降级'
         NoKernelInPackage  = '已拒绝：包内无法读取其中的版本号，请检查包是否完整'
         VersionMismatch    = '已拒绝：包名版本 {0} 与目标版本 {1} 不一致'
         ExtractFailed      = '解压失败'
-        NoInstallableFiles = '已拒绝：包内没有可覆盖的文件'
+        PackageIncomplete  = '已拒绝：包内缺少 lib 目录，包不完整'
         BackupFailed       = '备份失败：{0}'
-        BackupAbort        = '已拒绝：备份失败，未覆盖任何文件'
+        BackupAbort        = '已拒绝：备份失败，未升级任何文件'
         UpdateError        = '更新失败：{0}'
-        OverwriteFailed    = '覆盖失败'
+        OverwriteFailed    = '升级失败'
         RestoreFromBackup  = '可用备份恢复'
         PackageNotFound    = '找不到文件'
         Cancelled          = '已取消'
@@ -181,7 +184,7 @@ $Script:Strings = @{
         DirPromptTitle     = '离线包目录'
         BackupDirTitle     = '备份目录'
         RestoreChoose      = '请选择要还原的备份'
-        RestoreHint        = '还原将忽略覆盖保护名单与备份黑名单，按包内结构全量写回'
+        RestoreHint        = '还原将忽略升级保护名单与备份黑名单，按包内结构全量写回'
         RestoreCount       = '将从备份还原 {0} 个文件'
         RestoreDone        = '还原完成，重新启动主程序即可生效'
         RestoreFailed      = '还原失败，部分文件可能未写回'
@@ -205,6 +208,7 @@ $Script:Strings = @{
         MenuRestore        = 'Restore backup (restore files from backup folder)'
         MenuExit           = 'Exit updater'
         ArrowHint          = 'Use UP / DOWN arrow keys to select, Enter to confirm, Esc to exit'
+        ChannelHint        = 'Use UP / DOWN arrow keys to select, Enter to confirm, Esc to return to main menu'
         LatestVersion      = 'Latest version'
         Source             = 'Source'
         ReleaseTitle       = 'Title'
@@ -214,6 +218,7 @@ $Script:Strings = @{
         ConfirmUpdateTitle = 'A new version is available, update now?'
         ConfirmUpdateYes   = 'Update now'
         ConfirmUpdateNo    = 'Not now'
+        ConfirmUpdateLog   = 'View release notes'
         UpdateSkipped      = 'Update skipped'
         StatusUpToDate     = 'Already up to date'
         PreTag             = 'prerelease'
@@ -230,18 +235,19 @@ $Script:Strings = @{
         BackupTitle        = 'Backup'
         NothingToBackup    = 'nothing to back up (first install)'
         BackedUpHint       = 'Previous files backed up'
-        OverwriteCount     = 'About to overwrite {0} file(s)'
+        OverwriteCount     = 'About to upgrade {0} file(s)'
+        DeleteCount        = 'About to delete {0} file(s)'
         Extracting         = 'Extracting'
         PackageVersion     = 'Package version'
         RejectedDowngrade  = 'Rejected: target {0} is lower than baseline {1}, downgrade blocked'
         NoKernelInPackage  = 'Rejected: package version cannot be read, please check if the package is complete'
         VersionMismatch    = 'Rejected: package name version {0} does not match target version {1}'
         ExtractFailed      = 'Extract failed'
-        NoInstallableFiles = 'Rejected: no installable files in the package'
+        PackageIncomplete  = 'Rejected: lib directory missing in the package'
         BackupFailed       = 'Backup failed: {0}'
-        BackupAbort        = 'Rejected: backup failed, no files overwritten'
+        BackupAbort        = 'Rejected: backup failed, no files upgraded'
         UpdateError        = 'Update failed: {0}'
-        OverwriteFailed    = 'Overwrite failed'
+        OverwriteFailed    = 'Upgrade failed'
         RestoreFromBackup  = 'Restore from backup'
         PackageNotFound    = 'File not found'
         Cancelled          = 'Cancelled'
@@ -265,7 +271,7 @@ $Script:Strings = @{
         DirPromptTitle     = 'Package folder'
         BackupDirTitle     = 'Backup folder'
         RestoreChoose      = 'Choose a backup to restore'
-        RestoreHint        = 'Restore ignores the protected list and backup blacklist, writing back every file in the archive'
+        RestoreHint        = 'Restore ignores the upgrade-protected list and backup blacklist, writing back every file in the archive'
         RestoreCount       = 'About to restore {0} file(s) from backup'
         RestoreDone        = 'Restore done, restart the app to take effect'
         RestoreFailed      = 'Restore failed, some files may not be written back'
@@ -607,7 +613,8 @@ function Show-ArrowMenu {
         [int]$SelectedIndex = 0,
         [scriptblock]$OnSelectionChanged = $null,
         [scriptblock]$TitleRef = $null,
-        $TitleColor = $null
+        $TitleColor = $null,
+        [string]$HintKey = 'ArrowHint'
     )
 
     if ($null -eq $Items -or $Items.Count -eq 0) { return -1 }
@@ -625,7 +632,7 @@ function Show-ArrowMenu {
             $marker = if ($i -eq $SelectedIndex) { '>' } else { ' ' }
             Write-Host ('  {0} {1}' -f $marker, $Items[$i]) -ForegroundColor Gray
         }
-        Write-Line (Get-T 'ArrowHint') 'DarkGray'
+        Write-Line (Get-T $HintKey) 'DarkGray'
         $fallback = Read-InputLine ''
         if ($null -eq $fallback -or $fallback.Trim() -eq '') { return -1 }
         $parsed = 0
@@ -728,7 +735,7 @@ function Show-ArrowMenu {
             }
         }
         & $clearLine $hintTop
-        & $writeRow ($hintTop + 1) ('  ' + (Get-T 'ArrowHint')) 'DarkGray'
+        & $writeRow ($hintTop + 1) ('  ' + (Get-T $HintKey)) 'DarkGray'
         try { [Console]::SetCursorPosition(0, $hintTop + 2) } catch { }
     }
 
@@ -981,7 +988,7 @@ function Assert-NoRollback {
 }
 
 # 规范包名的后缀模式：数字主版本 + 可选预发布标记（alpha/beta/rc + 序号）
-$Script:PackageNamePattern = '^PostEase_v(\d+(?:\.\d+)*)(?:[._-]?(alpha|beta|rc)(?:[._-]?\d+(?:[._-]\d+)*)?)?\.zip$'
+$Script:PackageNamePattern = '^PostEase_v(\d+(?:\.\d+)*)(?:[._-]?([A-Za-z]+)(?:[._-]?\d+(?:[._-]\d+)*)?)?\.zip$'
 
 # 从包名中提取完整版本串（含预发布标记），不匹配规范名时返回空
 function Get-VersionFromPackageName {
@@ -1023,33 +1030,56 @@ function Format-CompareVersion {
     return '{0}-{1}{2}' -f $digits, $kind, $(if ($seq) { '.' + $seq } else { '' })
 }
 
-# 包名 / 包内 / 远程 tag 三方一致性校验（无任何绕过路径）
-function Assert-NameVersionConsistency {
-    param([string]$PackageName, [string]$TargetVersion, [string]$ExpectedVersion)
+# 包完整性检查：包名 / 包内 / 远程 tag 三方版本全等，且包内必须存在 lib 目录
+function Test-PackageIntegrity {
+    param(
+        [string]$PackageName,
+        [string]$TargetVersion,
+        [string]$ExpectedVersion,
+        [string]$ContentRoot
+    )
 
-    if (-not $TargetVersion) { return $true }
-
-    $fileName = Split-Path -Leaf $PackageName
-    $normalizedTarget = Format-CompareVersion $TargetVersion
-
-    $nameVersion = Get-VersionFromPackageName -PackageName $PackageName
-    if (-not $nameVersion) {
-        Write-Line ((Get-T 'VersionMismatch') -f $fileName, $TargetVersion) 'Red'
+    # kernel 版本可读性：包内读不出版本号视为包损坏（原 zip 预检并入此处）
+    if (-not $TargetVersion) {
+        Write-Line (Get-T 'NoKernelInPackage') 'Red'
         return $false
     }
 
-    if ((Compare-AppVersion -Left $nameVersion -Right $normalizedTarget) -ne 0) {
-        Write-Line ((Get-T 'VersionMismatch') -f $nameVersion, $TargetVersion) 'Red'
-        return $false
-    }
+    # 三方版本全等（无任何绕过路径）
+    if ($TargetVersion) {
+        $fileName = Split-Path -Leaf $PackageName
+        $normalizedTarget = Format-CompareVersion $TargetVersion
 
-    if ($ExpectedVersion) {
-        $normalizedExpected = Format-CompareVersion $ExpectedVersion
-        if ($normalizedExpected -and (Compare-AppVersion -Left $normalizedExpected -Right $nameVersion) -ne 0) {
-            Write-Line ((Get-T 'VersionMismatch') -f $nameVersion, $ExpectedVersion) 'Red'
+        $nameVersion = Get-VersionFromPackageName -PackageName $PackageName
+        if (-not $nameVersion) {
+            Write-Line ((Get-T 'VersionMismatch') -f $fileName, $TargetVersion) 'Red'
             return $false
         }
+
+        if ((Compare-AppVersion -Left $nameVersion -Right $normalizedTarget) -ne 0) {
+            Write-Line ((Get-T 'VersionMismatch') -f $nameVersion, $TargetVersion) 'Red'
+            return $false
+        }
+
+        if ($ExpectedVersion) {
+            $normalizedExpected = Format-CompareVersion $ExpectedVersion
+            if ($normalizedExpected -and (Compare-AppVersion -Left $normalizedExpected -Right $nameVersion) -ne 0) {
+                Write-Line ((Get-T 'VersionMismatch') -f $nameVersion, $ExpectedVersion) 'Red'
+                return $false
+            }
+        }
     }
+
+    # 结构完整性：根目录必须有 kernel.ps1，且 lib 目录必须存在
+    if (-not (Test-Path -LiteralPath (Join-Path $ContentRoot 'kernel.ps1') -PathType Leaf)) {
+        Write-Line (Get-T 'PackageIncomplete') 'Red'
+        return $false
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $ContentRoot 'lib') -PathType Container)) {
+        Write-Line (Get-T 'PackageIncomplete') 'Red'
+        return $false
+    }
+
     return $true
 }
 
@@ -1234,7 +1264,7 @@ function Get-GitHubLatestRelease {
     }
 }
 
-# ---------- 更新引擎：备份 / 解压 / 黑名单覆盖 ----------
+# ---------- 更新引擎：备份 / 解压 / 黑名单升级 ----------
 
 # 枚举需要纳入备份的文件（相对于项目根）：根目录文件 + 除黑名单外所有目录内容
 function Get-BackupFileList {
@@ -1256,7 +1286,7 @@ function Get-BackupFileList {
     return $list
 }
 
-# 判断某个相对路径是否属于受保护区域（不得覆盖）
+# 判断某个相对路径是否属于受保护区域（不得升级写入）
 function Test-ProtectedRelativePath {
     param([string]$RelativePath)
     $parts = $RelativePath -split '[\\/]'
@@ -1277,7 +1307,7 @@ function Format-BackupVersion {
     return $clean
 }
 
-# 全量快照备份：打包为 backup\PostEase_backup_v<版本>.zip（同版本已存在则覆盖）
+# 全量快照备份：打包为 backup\PostEase_backup_v<版本>.zip（同版本已存在则替换）
 function New-BackupArchive {
     param([string[]]$RelativePaths, [string]$Version)
 
@@ -1369,7 +1399,7 @@ function Get-RestoreFileList {
     return $list
 }
 
-# 还原备份：无视覆盖保护名单与备份黑名单，按包内结构全量写回
+# 还原备份：无视升级保护名单与备份黑名单，按包内结构全量写回
 function Invoke-RestoreBackup {
     param([string]$BackupPath)
 
@@ -1382,7 +1412,7 @@ function Invoke-RestoreBackup {
     try {
         $fileList = Get-RestoreFileList -ContentRoot $expanded.ContentRoot
         if ($fileList.Count -eq 0) {
-            Write-Line (Get-T 'NoInstallableFiles') 'Red'
+            Write-Line (Get-T 'PackageNotFound') 'Red'
             return $Script:ExitCode.NoSource
         }
 
@@ -1573,7 +1603,7 @@ function Expand-UpdatePackage {
 
     $tempDir = Join-Path ([System.IO.Path]::GetTempPath()) ('postease_update_' + [Guid]::NewGuid().ToString('N'))
     try {
-        $rawNames = Read-ZipEntryNames $ZipPath
+        $rawNames = @(Read-ZipEntryNames $ZipPath)
         $archive = [System.IO.Compression.ZipFile]::OpenRead($ZipPath)
         try {
             $entryIndex = 0
@@ -1624,13 +1654,36 @@ function Expand-UpdatePackage {
     return [pscustomobject]@{ TempRoot = $tempDir; ContentRoot = $tempDir }
 }
 
-# 收集包内所有可覆盖文件的相对路径
+# 收集包内所有可升级文件的相对路径
 function Get-PackageFileList {
     param([string]$ContentRoot)
     $list = @()
     Get-ChildItem -LiteralPath $ContentRoot -Recurse -File -Force | ForEach-Object {
         $rel = $_.FullName.Substring($ContentRoot.Length).TrimStart('\', '/')
         if (-not (Test-ProtectedRelativePath $rel)) { $list += $rel }
+    }
+    return $list
+}
+
+# 收集本地多余文件（本地有、包内没有），用于升级时与上游同步删除
+# 与升级逻辑共用保护名单：受保护路径永不删除
+function Get-ObsoleteLocalFileList {
+    param(
+        [string]$ContentRoot,
+        [string[]]$PackageFiles
+    )
+    $packageSet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($rel in $PackageFiles) { [void]$packageSet.Add(($rel -replace '[\\/]', '/')) }
+
+    $list = @()
+    $root = $Script:RootDir
+    Get-ChildItem -LiteralPath $root -Recurse -File -Force -ErrorAction SilentlyContinue | ForEach-Object {
+        $rel = $_.FullName.Substring($root.Length).TrimStart('\', '/')
+        if (-not $rel) { return }
+        if (Test-ProtectedRelativePath $rel) { return }
+        $norm = $rel -replace '[\\/]', '/'
+        if ($packageSet.Contains($norm)) { return }
+        $list += $rel
     }
     return $list
 }
@@ -1680,34 +1733,7 @@ function Get-PackageVersionFromZip {
     return ''
 }
 
-# 不落盘预检：确认 zip 内存在 kernel.ps1 且能读出 AppVersion
-function Test-PackageKernelVersion {
-    param([string]$ZipPath)
-    try {
-        Add-Type -AssemblyName System.IO.Compression -ErrorAction SilentlyContinue
-        Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue
-        $archive = [System.IO.Compression.ZipFile]::OpenRead($ZipPath)
-    }
-    catch {
-        return ''
-    }
-    try {
-        $text = Read-ZipEntryText -Archive $archive -EntrySelector {
-            param($a)
-            $a.Entries | Where-Object { $_.Name -ieq 'kernel.ps1' } | Select-Object -First 1
-        }
-        return (Read-AppVersionFromText -Text $text)
-    }
-    catch {
-        return ''
-    }
-    finally {
-        $archive.Dispose()
-    }
-    return ''
-}
-
-# 执行覆盖：备份 -> 逐文件复制（保留受保护目录）-> 更新版本下限
+# 执行升级：备份 -> 逐文件复制（保留受保护目录）-> 更新版本下限
 function Install-Package {
     param(
         [string]$ContentRoot,
@@ -1716,10 +1742,6 @@ function Install-Package {
     )
 
     $fileList = Get-PackageFileList -ContentRoot $ContentRoot
-    if ($fileList.Count -eq 0) {
-        Write-Line (Get-T 'NoInstallableFiles') 'Red'
-        return $false
-    }
 
     Write-Host ''
     Write-Line ((Get-T 'OverwriteCount') -f $fileList.Count) 'White'
@@ -1727,9 +1749,19 @@ function Install-Package {
         Write-Line ('  - ' + $rel) 'Gray'
     }
 
+    $deleteList = Get-ObsoleteLocalFileList -ContentRoot $ContentRoot -PackageFiles $fileList
+    if ($deleteList.Count -gt 0) {
+        Write-Host ''
+        Write-Line ((Get-T 'DeleteCount') -f $deleteList.Count) 'White'
+        foreach ($rel in $deleteList) {
+            Write-Line ('  - ' + $rel) 'Gray'
+        }
+    }
+
     $onDiskVer = Get-LocalAppVersion -ScriptPath $Script:KernelFile
     $backupVer = if ($onDiskVer) { $onDiskVer } elseif ($BackupVersion) { $BackupVersion } else { $TargetVersion }
-    $zipPath = New-BackupArchive -RelativePaths $fileList -Version $backupVer
+    $backupPaths = @($fileList) + @($deleteList)
+    $zipPath = New-BackupArchive -RelativePaths $backupPaths -Version $backupVer
     if (-not $zipPath) {
         Write-Line (Get-T 'BackupAbort') 'Red'
         return $false
@@ -1754,13 +1786,20 @@ function Install-Package {
         }
     }
 
+    foreach ($rel in $deleteList) {
+        $dst = Join-Path $Script:RootDir $rel
+        if (Test-Path -LiteralPath $dst -PathType Leaf) {
+            Remove-Item -LiteralPath $dst -Force -ErrorAction SilentlyContinue
+        }
+    }
+
     if ($zipPath) {
         Write-Line ((Get-T 'BackedUpHint') + ': ' + $zipPath) 'DarkGray'
     }
     return $true
 }
 
-# 统一入口：校验收包 -> 防回滚 -> 覆盖
+# 统一入口：校验收包 -> 防回滚 -> 升级
 function Update-FromPackage {
     param(
         [string]$ZipPath,
@@ -1772,12 +1811,6 @@ function Update-FromPackage {
     if (-not $PackageName) { $PackageName = Split-Path -Leaf $ZipPath }
 
     Write-Host ''
-
-    $preflightVersion = Test-PackageKernelVersion -ZipPath $ZipPath
-    if (-not $preflightVersion) {
-        Write-Line (Get-T 'NoKernelInPackage') 'Red'
-        return $Script:ExitCode.Blocked
-    }
 
     Write-Row (Get-T 'Extracting') $ZipPath 'Gray'
 
@@ -1793,21 +1826,15 @@ function Update-FromPackage {
             Write-Row (Get-T 'PackageVersion') ('(' + (Get-T 'NotDetected') + ')') 'DarkGray'
         }
 
-        $baseline = Get-ProgressFloor -InstalledVersion $InstalledVersion
-
-        if (-not (Assert-NameVersionConsistency -PackageName $PackageName -TargetVersion $targetVersion -ExpectedVersion $ExpectedVersion)) {
-            return $Script:ExitCode.Blocked
-        }
-
-        if (-not (Assert-NoRollback -TargetVersion $targetVersion -BaselineVersion $baseline)) {
-            return $Script:ExitCode.Blocked
-        }
-
         if ($InstalledVersion -and $targetVersion) {
             $cmp = Compare-AppVersion -Left $InstalledVersion -Right $targetVersion
             if ($cmp -ge 0) {
                 return $Script:ExitCode.UpToDate
             }
+        }
+
+        if (-not (Test-PackageIntegrity -PackageName $PackageName -TargetVersion $targetVersion -ExpectedVersion $ExpectedVersion -ContentRoot $expanded.ContentRoot)) {
+            return $Script:ExitCode.Blocked
         }
 
         if (Install-Package -ContentRoot $expanded.ContentRoot -TargetVersion $targetVersion -BackupVersion $InstalledVersion) {
@@ -1858,14 +1885,6 @@ function Invoke-OnlineUpdate {
         return $Script:ExitCode.NoSource
     }
 
-    $latestText = $release.TagName
-    if ($release.Prerelease) {
-        $latestText = '{0} ({1})' -f $release.TagName, (Get-T 'PreTag')
-    }
-    Write-Rule '=' 64
-    Write-Row (Get-T 'LatestVersion') $latestText 'Green'
-    Show-ReleaseDetails -Release $release -Channel $Channel
-
     if ($InstalledVersion) {
         $cmp = Compare-AppVersion -Left $InstalledVersion -Right $release.TagName
         if ($cmp -eq 0) {
@@ -1888,8 +1907,34 @@ function Invoke-OnlineUpdate {
         return $Script:ExitCode.NoSource
     }
 
+    # 下载前防回滚预检：以 Release tag 为准，低于或等于本地版本则不下载
+    if ($InstalledVersion) {
+        $tagVersion = Format-CompareVersion $release.TagName
+        if ($tagVersion) {
+            $cmp = Compare-AppVersion -Left $InstalledVersion -Right $tagVersion
+            if ($cmp -eq 0) {
+                return $Script:ExitCode.UpToDate
+            }
+            if ($cmp -gt 0) {
+                $baseline = Get-ProgressFloor -InstalledVersion $InstalledVersion
+                Write-Line (((Get-T 'RejectedDowngrade') -f $tagVersion, $baseline)) 'Red'
+                return $Script:ExitCode.Blocked
+            }
+        }
+    }
+
+    # 被原地清除的进度行残留一个空行，回退一行光标让确认菜单前只保留一个空行（与其他菜单一致）
+    try {
+        $row = [Console]::CursorTop
+        if ($row -ge 1) {
+            [Console]::SetCursorPosition(0, $row - 1)
+        }
+    }
+    catch {
+    }
+
     if ($ConfirmBeforeInstall) {
-        $confirm = Read-UpdateConfirmChoice
+        $confirm = Read-UpdateConfirmChoice -Release $release -Channel $Channel
         if ($confirm -ne 0) {
             return $Script:ExitCode.Skipped
         }
@@ -2039,8 +2084,6 @@ function Invoke-LocalUpdate {
     if ($InstalledVersion) {
         $peekVersion = Get-PackageVersionFromZip -ZipPath $zipPath
         if ($peekVersion) {
-            Write-Host ''
-            Write-Row (Get-T 'PackageVersion') $peekVersion 'Gray'
             $cmp = Compare-AppVersion -Left $InstalledVersion -Right $peekVersion
             if ($cmp -eq 0) {
                 return $Script:ExitCode.UpToDate
@@ -2186,15 +2229,150 @@ function Read-ChannelChoice {
         (Get-T 'MenuOnlineStable'),
         (Get-T 'MenuOnlinePre')
     )
-    return (Show-ArrowMenu -Title (Get-T 'ChannelTitle') -Items $items -SelectedIndex 0)
+    return (Show-ArrowMenu -Title (Get-T 'ChannelTitle') -Items $items -SelectedIndex 0 -HintKey 'ChannelHint')
+}
+
+# 更新日志子窗口进程句柄：启动后需等待其关闭，期间父窗口保持不可操作
+$Script:ReleaseLogProcess = $null
+
+# 阻塞父窗口：更新日志子窗口关闭前，父进程既不继续渲染菜单也不读取键盘，保证父窗口暂时不可操作
+function Wait-ReleaseLogWindow {
+    $proc = $script:ReleaseLogProcess
+    $script:ReleaseLogProcess = $null
+    if ($null -eq $proc) { return }
+    try {
+        $proc.WaitForInputIdle(500) | Out-Null
+    }
+    catch {
+    }
+    while ($true) {
+        try {
+            $proc.Refresh()
+            if ($proc.HasExited) { break }
+        }
+        catch {
+            break
+        }
+        Start-Sleep -Milliseconds 100
+    }
+    try { $proc.Dispose() } catch { }
+}
+
+# 在新命令行窗口中查看更新日志：头部信息（分隔线/版本/通道/来源等）带颜色内嵌到子进程脚本，正文写临时文件（UTF-8 BOM），以 EncodedCommand 启动避免引号转义问题
+function Show-ReleaseLogWindow {
+    param($Release, [string]$Channel = 'stable', [string]$Version = '')
+    if ($null -eq $Release -or [string]::IsNullOrWhiteSpace([string]$Release.Body)) { return }
+    $logPath = Join-Path ([System.IO.Path]::GetTempPath()) ('PostEase_ReleaseLog_' + (Get-Date -Format 'yyyyMMdd_HHmmss') + '.txt')
+    [System.IO.File]::WriteAllText($logPath, [string]$Release.Body, [System.Text.UTF8Encoding]::new($true))
+    $rule = [string]::new('=', 64)
+    $headerLines = @(
+        ('D|' + $rule),
+        ('G|  ' + (Get-T 'LatestVersion') + ': ' + $Version),
+        ('D|  ' + (Get-T 'ChannelTitleShort') + ': ' + (Get-T ($(if ($Channel -eq 'prerelease') { 'MenuOnlinePre' } else { 'MenuOnlineStable' })))),
+        ('D|  ' + (Get-T 'Source') + ': ' + $Release.Source)
+    )
+    if ($Release.Prerelease) {
+        $headerLines += ('M|  ' + (Get-T 'StatusLabel') + ': ' + (Get-T 'PreTag'))
+    }
+    if ($Release.Name) {
+        $headerLines += ('D|  ' + (Get-T 'ReleaseTitle') + ': ' + $Release.Name)
+    }
+    if ($Release.PublishedAt) {
+        $headerLines += ('D|  ' + (Get-T 'PublishedAt') + ': ' + $Release.PublishedAt)
+    }
+    $headerLines += ('D|  ' + (Get-T 'Page') + ': ' + $Release.Url)
+    $headerLines += 'W|'
+    $headerLines += ('W|  ' + (Get-T 'NotesTitle'))
+    $headerB64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes(($headerLines -join "`n")))
+    $escTitle = (Get-T 'NotesTitle').Replace("'", "''")
+    $escPath = $logPath.Replace("'", "''")
+    $escWait = (Get-T 'PressAnyKey').Replace("'", "''")
+    $child = @'
+$Host.UI.RawUI.WindowTitle = '{0}'
+try {{ [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 }} catch {{ }}
+$colorMap = @{{ D = 'DarkGray'; G = 'Green'; M = 'Magenta'; W = 'White'; S = 'Gray' }}
+$hdr = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{3}')) -split "`n"
+foreach ($l in $hdr) {{
+    $p = $l.IndexOf('|')
+    if ($p -gt 0 -and $colorMap.ContainsKey($l.Substring(0, $p))) {{
+        Write-Host $l.Substring($p + 1) -ForegroundColor $colorMap[$l.Substring(0, $p)]
+    }}
+    else {{
+        Write-Host $l
+    }}
+}}
+Get-Content -LiteralPath '{1}' -Encoding UTF8 | ForEach-Object {{ Write-Host ('  ' + $_) -ForegroundColor Gray }}
+Write-Host ('=' * 64) -ForegroundColor DarkGray
+Write-Host ''
+Write-Host ('  ' + '{2}') -ForegroundColor DarkGray
+try {{ [void][Console]::ReadKey($true) }} catch {{ }}
+Remove-Item -LiteralPath '{1}' -Force -ErrorAction SilentlyContinue
+'@
+    $child = $child -f $escTitle, $escPath, $escWait, $headerB64
+    $encoded = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($child))
+    $psExe = $null
+    try {
+        $psExe = [System.Diagnostics.Process]::GetCurrentProcess().MainModule.FileName
+    }
+    catch {
+    }
+    if (-not $psExe) { $psExe = 'powershell.exe' }
+    try {
+        $script:ReleaseLogProcess = Start-Process -FilePath $psExe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', $encoded) -PassThru
+        Wait-ReleaseLogWindow
+    }
+    catch {
+        # 新窗口打不开时就地显示日志，保证功能可用
+        Write-Host ''
+        foreach ($l in $headerLines) {
+            $p = $l.IndexOf('|')
+            Write-Host $l.Substring($p + 1)
+        }
+        Write-Host ''
+        foreach ($line in ([string]$Release.Body -split "`r?`n")) {
+            Write-Line ('  ' + $line) 'Gray'
+        }
+        Write-Rule '=' 64
+        Write-Host ''
+        Write-Line (Get-T 'PressAnyKey') 'DarkGray'
+        try { [void][Console]::ReadKey($true) } catch { }
+        Remove-Item -LiteralPath $logPath -Force -ErrorAction SilentlyContinue
+    }
 }
 
 function Read-UpdateConfirmChoice {
+    param($Release = $null, [string]$Channel = 'stable')
     $items = @(
         (Get-T 'ConfirmUpdateYes'),
         (Get-T 'ConfirmUpdateNo')
     )
-    return (Show-ArrowMenu -Title (Get-T 'ConfirmUpdateTitle') -Items $items -SelectedIndex 0)
+    $hasLog = ($null -ne $Release -and -not [string]::IsNullOrWhiteSpace([string]$Release.Body))
+    if ($hasLog) {
+        $items += (Get-T 'ConfirmUpdateLog')
+    }
+    while ($true) {
+        # 记录菜单绘制前的光标位置：查看日志返回后需要整块擦除旧菜单再重新询问，否则会在下方叠加出重复询问
+        $beforeTop = 0
+        try { $beforeTop = [Console]::CursorTop } catch { $beforeTop = 0 }
+        $confirm = (Show-ArrowMenu -Title (Get-T 'ConfirmUpdateTitle') -Items $items -SelectedIndex 0)
+        if ($hasLog -and $confirm -eq 2) {
+            Show-ReleaseLogWindow -Release $Release -Channel $Channel -Version $Release.TagName
+            # 菜单占用的区域：空行 + 标题 + 空行 + 选项 + 空行 + 提示，全部原地清空后光标回到起始行重绘
+            try {
+                $width = [Math]::Max(1, [Math]::Min([Console]::WindowWidth, [Console]::BufferWidth) - 1)
+                $lastRow = $beforeTop + 5 + $items.Count
+                for ($row = $beforeTop; $row -le $lastRow; $row++) {
+                    [Console]::SetCursorPosition(0, $row)
+                    Write-Host (' ' * $width) -NoNewline
+                }
+                [Console]::SetCursorPosition(0, $beforeTop)
+            }
+            catch {
+            }
+            continue
+        }
+        return $confirm
+    }
 }
 
 function Test-ResultNeedsExit {
@@ -2228,7 +2406,13 @@ function Invoke-Interactive {
         switch ($index) {
             0 {
                 $channelIndex = Read-ChannelChoice
-                if ($channelIndex -lt 0) { return $Script:ExitCode.Success }
+                if ($channelIndex -lt 0) {
+                    if (Test-InteractiveConsole) {
+                        Reset-ConsoleWindowFrame
+                        Clear-ScreenSafely
+                    }
+                    continue
+                }
                 $channel = if ($channelIndex -eq 1) { 'prerelease' } else { 'stable' }
                 $result = Invoke-OnlineUpdate -InstalledVersion $installed -Channel $channel -ConfirmBeforeInstall
                 Show-FinalHint -Result $result -Kind 'online'
