@@ -8,7 +8,7 @@
 
 ## 1. 项目简介
 
-**邮帮手（PostEase）** 由单个程序 [kernel.ps1](kernel.ps1) 实现，提供 **七个功能**，它们共用菜单、表格读取、日志、多语言、控制台标题/图标/尺寸，以及同一个常驻的全局键盘钩子。全部功能通过方向键主菜单进入，没有独立子程序。
+**邮帮手（PostEase）** 以入口程序 [kernel.ps1](kernel.ps1) 为唯一启动点，并点源加载 `lib\` 下的功能模块（详见第 7 节）。它提供 **七个功能**，它们共用菜单、表格读取、日志、多语言、控制台标题/图标/尺寸，以及同一个常驻的全局键盘钩子。全部功能通过方向键主菜单进入，没有独立子程序。
 
 主菜单共 9 项：「查询遗漏未封发邮件」「自动配发邮件」「标识邮件辅助」「省市区邮件筛选」「下段辅助」「邮件条码生成」「邮件修改辅助」，以及「其它选项」分组下的「使用说明」「退出程序」。
 
@@ -93,8 +93,6 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File ".\kernel.ps1"
 | `RegionProvinceKeywords` / `RegionCityKeywords` / `RegionDistrictKeywords` | `省份,省` / `市,城市,地级市` / `区县,区,县` | 省市区列的表头关键词 |
 | `LastFileDialogDir` | 空 | 上次选文件所在目录，自动记录 |
 
-所有 `*MailBoxCoordinates` 键格式统一为 `(999,999)`，各功能相互独立；留空表示运行时手动录制。预设坐标非空时，手动录制会被跳过、指针数量等于坐标组数。
-
 ## 6. 输出文件
 
 运行时自动创建以下目录，请不要纳入版本控制：
@@ -112,26 +110,47 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File ".\kernel.ps1"
 
 ```
 PostEase\
-├── kernel.ps1                              主程序（唯一代码文件）
-├── updater.ps1                             更新版本程序
+├── kernel.ps1                              主程序入口：参数解析、按依赖顺序加载 lib 模块、启动主循环
+├── updater.ps1                             更新版本程序：在线检查更新、升级、备份与还原
 ├── 检查更新 - Check Update.cmd             启动检查更新
 ├── 启动邮帮手 - Launch PostEase.cmd        双击入口：探测 PowerShell 版本后运行程序
 ├── AGENTS.md                               面向 AI 助手的开发规范文档（英文）
 ├── README.md                               英文版说明（默认入口）
-├── README.zh.md                            本文件（简体中文版）
+├── README.zh-CN.md                         本文件（简体中文版）
+├── LICENSE                                 开源许可证
+├── .gitignore                              版本控制忽略规则（忽略 report / result / settings 等运行产物）
 ├── icon\32x32.ico                          启动时应用的控制台 / 任务栏图标
+├── lib\                                    功能模块目录，由 kernel.ps1 按固定依赖顺序点源加载
+│   ├── settings.ps1                        设置项默认值、读取 / 生成 settings.txt、中英文文案
+│   ├── core.ps1                            目录与日志、控制台标题 / 图标 / 置顶、全局键盘钩子与发送原语
+│   ├── table.ps1                           Excel(.xlsx/.xls/.xlsm) 与 CSV 读取、COM 调用与列识别
+│   ├── menu.ps1                            箭头菜单、清屏、页头、主菜单与帮助页
+│   ├── lookup.ps1                          邮件号查询、导出、配发表单菜单与省市区筛选
+│   ├── automation.ps1                      共享自动化内核：配发流程、确认预览、间隔控制
+│   ├── marker.ps1                          标识邮件辅助
+│   ├── segment.ps1                         下段辅助与邮件号输入框坐标录制
+│   ├── modify.ps1                          邮件修改辅助
+│   └── barcode.ps1                         邮件条码生成（Code128 弹窗）
 ├── settings\settings.txt                   全部用户配置（首次运行自动生成）
-├── report\execution_log.log                运行时志（清空重建）
+├── report\execution_log.log                运行日志（每次启动清空重建）
 ├── result\                                 输出结果（序号、邮件号码、源表行号、文件名）
 ├── testdata\                               测试数据与本地模拟页面
+│   ├── 源表格_测试.xlsx                    查询用源表样例
+│   ├── 已封发_测试.xlsx                    已封发表样例
+│   ├── 邮件号_200条_测试.xlsx              配发 / 标识 / 下段 / 修改用号码样例
+│   ├── 省市区_测试.xlsx                    省市区筛选样例
+│   ├── 邮件号_省市区镇.xlsx                号码与省市区镇对照样例
+│   └── 模拟测试内网页.html                 本地模拟操作页面
+├── backup\                                 备份目录
+└── update\                                 本地更新包目录
 ```
 
 ## 8. 常见问题
 
 | 现象 | 处理建议 |
 |---|---|
-| 双击启动报错、中文乱码 | 确认 `kernel.ps1` 为 UTF-8 with BOM，修复方式见 `AGENTS.md` 2.3 |
-| 读 xlsx 提示未检测到表格软件 | 安装 WPS Office 或 Microsoft Excel；已装 WPS 时勾选「兼容 Microsoft Office」组件 |
+| 双击启动报错、中文乱码 | 确认 `kernel.ps1` 为 UTF-8 with BOM |
+| 读 xlsx 提示未检测到表格软件 | 安装 WPS Office 或 Microsoft Excel |
 | 空格 / Esc 无响应 | 需在正常前台终端运行；全局键盘钩子安装失败时功能会提示不可用 |
 | 配发内容贴错位置 | 运行期间不要切换窗口或点击其它控件，先按 Esc 中止再操作 |
 | Win7 / Win8.x 控制台显示异常 | 程序会自动切换代码页到 936 并设置 TrueType 字体，如仍异常请查看日志 `report\execution_log.log` |

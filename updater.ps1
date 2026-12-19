@@ -16,7 +16,7 @@ param(
 
 # ---------- 配置参数 ----------
 
-# 覆盖保护名单：这些目录/文件属于用户数据或运行产出，更新时永不覆盖
+# 升级保护名单：这些目录/文件属于用户数据或运行产出，升级时永不写入
 $Script:ProtectedNames = @('settings', 'report', 'result', 'update', 'backup', '.git')
 
 # 备份黑名单：以下目录全部排除，其余目录内容一律纳入备份
@@ -146,18 +146,19 @@ $Script:Strings = @{
         BackupTitle        = '备份'
         NothingToBackup    = '无既有文件需要备份（首次安装）'
         BackedUpHint       = '旧版本已备份'
-        OverwriteCount     = '将覆盖 {0} 个文件'
+        OverwriteCount     = '将升级 {0} 个文件'
+        DeleteCount        = '将删除 {0} 个文件'
         Extracting         = '正在解压'
         PackageVersion     = '包内版本'
         RejectedDowngrade  = '已拒绝：目标版本 {0} 低于基准 {1}，禁止降级'
         NoKernelInPackage  = '已拒绝：包内无法读取其中的版本号，请检查包是否完整'
         VersionMismatch    = '已拒绝：包名版本 {0} 与目标版本 {1} 不一致'
         ExtractFailed      = '解压失败'
-        NoInstallableFiles = '已拒绝：包内没有可覆盖的文件'
+        PackageIncomplete  = '已拒绝：包内缺少 lib 目录，包不完整'
         BackupFailed       = '备份失败：{0}'
-        BackupAbort        = '已拒绝：备份失败，未覆盖任何文件'
+        BackupAbort        = '已拒绝：备份失败，未升级任何文件'
         UpdateError        = '更新失败：{0}'
-        OverwriteFailed    = '覆盖失败'
+        OverwriteFailed    = '升级失败'
         RestoreFromBackup  = '可用备份恢复'
         PackageNotFound    = '找不到文件'
         Cancelled          = '已取消'
@@ -181,7 +182,7 @@ $Script:Strings = @{
         DirPromptTitle     = '离线包目录'
         BackupDirTitle     = '备份目录'
         RestoreChoose      = '请选择要还原的备份'
-        RestoreHint        = '还原将忽略覆盖保护名单与备份黑名单，按包内结构全量写回'
+        RestoreHint        = '还原将忽略升级保护名单与备份黑名单，按包内结构全量写回'
         RestoreCount       = '将从备份还原 {0} 个文件'
         RestoreDone        = '还原完成，重新启动主程序即可生效'
         RestoreFailed      = '还原失败，部分文件可能未写回'
@@ -230,18 +231,19 @@ $Script:Strings = @{
         BackupTitle        = 'Backup'
         NothingToBackup    = 'nothing to back up (first install)'
         BackedUpHint       = 'Previous files backed up'
-        OverwriteCount     = 'About to overwrite {0} file(s)'
+        OverwriteCount     = 'About to upgrade {0} file(s)'
+        DeleteCount        = 'About to delete {0} file(s)'
         Extracting         = 'Extracting'
         PackageVersion     = 'Package version'
         RejectedDowngrade  = 'Rejected: target {0} is lower than baseline {1}, downgrade blocked'
         NoKernelInPackage  = 'Rejected: package version cannot be read, please check if the package is complete'
         VersionMismatch    = 'Rejected: package name version {0} does not match target version {1}'
         ExtractFailed      = 'Extract failed'
-        NoInstallableFiles = 'Rejected: no installable files in the package'
+        PackageIncomplete  = 'Rejected: lib directory missing in the package'
         BackupFailed       = 'Backup failed: {0}'
-        BackupAbort        = 'Rejected: backup failed, no files overwritten'
+        BackupAbort        = 'Rejected: backup failed, no files upgraded'
         UpdateError        = 'Update failed: {0}'
-        OverwriteFailed    = 'Overwrite failed'
+        OverwriteFailed    = 'Upgrade failed'
         RestoreFromBackup  = 'Restore from backup'
         PackageNotFound    = 'File not found'
         Cancelled          = 'Cancelled'
@@ -265,7 +267,7 @@ $Script:Strings = @{
         DirPromptTitle     = 'Package folder'
         BackupDirTitle     = 'Backup folder'
         RestoreChoose      = 'Choose a backup to restore'
-        RestoreHint        = 'Restore ignores the protected list and backup blacklist, writing back every file in the archive'
+        RestoreHint        = 'Restore ignores the upgrade-protected list and backup blacklist, writing back every file in the archive'
         RestoreCount       = 'About to restore {0} file(s) from backup'
         RestoreDone        = 'Restore done, restart the app to take effect'
         RestoreFailed      = 'Restore failed, some files may not be written back'
@@ -981,7 +983,7 @@ function Assert-NoRollback {
 }
 
 # 规范包名的后缀模式：数字主版本 + 可选预发布标记（alpha/beta/rc + 序号）
-$Script:PackageNamePattern = '^PostEase_v(\d+(?:\.\d+)*)(?:[._-]?(alpha|beta|rc)(?:[._-]?\d+(?:[._-]\d+)*)?)?\.zip$'
+$Script:PackageNamePattern = '^PostEase_v(\d+(?:\.\d+)*)(?:[._-]?([A-Za-z]+)(?:[._-]?\d+(?:[._-]\d+)*)?)?\.zip$'
 
 # 从包名中提取完整版本串（含预发布标记），不匹配规范名时返回空
 function Get-VersionFromPackageName {
@@ -1023,33 +1025,56 @@ function Format-CompareVersion {
     return '{0}-{1}{2}' -f $digits, $kind, $(if ($seq) { '.' + $seq } else { '' })
 }
 
-# 包名 / 包内 / 远程 tag 三方一致性校验（无任何绕过路径）
-function Assert-NameVersionConsistency {
-    param([string]$PackageName, [string]$TargetVersion, [string]$ExpectedVersion)
+# 包完整性检查：包名 / 包内 / 远程 tag 三方版本全等，且包内必须存在 lib 目录
+function Test-PackageIntegrity {
+    param(
+        [string]$PackageName,
+        [string]$TargetVersion,
+        [string]$ExpectedVersion,
+        [string]$ContentRoot
+    )
 
-    if (-not $TargetVersion) { return $true }
-
-    $fileName = Split-Path -Leaf $PackageName
-    $normalizedTarget = Format-CompareVersion $TargetVersion
-
-    $nameVersion = Get-VersionFromPackageName -PackageName $PackageName
-    if (-not $nameVersion) {
-        Write-Line ((Get-T 'VersionMismatch') -f $fileName, $TargetVersion) 'Red'
+    # kernel 版本可读性：包内读不出版本号视为包损坏（原 zip 预检并入此处）
+    if (-not $TargetVersion) {
+        Write-Line (Get-T 'NoKernelInPackage') 'Red'
         return $false
     }
 
-    if ((Compare-AppVersion -Left $nameVersion -Right $normalizedTarget) -ne 0) {
-        Write-Line ((Get-T 'VersionMismatch') -f $nameVersion, $TargetVersion) 'Red'
-        return $false
-    }
+    # 三方版本全等（无任何绕过路径）
+    if ($TargetVersion) {
+        $fileName = Split-Path -Leaf $PackageName
+        $normalizedTarget = Format-CompareVersion $TargetVersion
 
-    if ($ExpectedVersion) {
-        $normalizedExpected = Format-CompareVersion $ExpectedVersion
-        if ($normalizedExpected -and (Compare-AppVersion -Left $normalizedExpected -Right $nameVersion) -ne 0) {
-            Write-Line ((Get-T 'VersionMismatch') -f $nameVersion, $ExpectedVersion) 'Red'
+        $nameVersion = Get-VersionFromPackageName -PackageName $PackageName
+        if (-not $nameVersion) {
+            Write-Line ((Get-T 'VersionMismatch') -f $fileName, $TargetVersion) 'Red'
             return $false
         }
+
+        if ((Compare-AppVersion -Left $nameVersion -Right $normalizedTarget) -ne 0) {
+            Write-Line ((Get-T 'VersionMismatch') -f $nameVersion, $TargetVersion) 'Red'
+            return $false
+        }
+
+        if ($ExpectedVersion) {
+            $normalizedExpected = Format-CompareVersion $ExpectedVersion
+            if ($normalizedExpected -and (Compare-AppVersion -Left $normalizedExpected -Right $nameVersion) -ne 0) {
+                Write-Line ((Get-T 'VersionMismatch') -f $nameVersion, $ExpectedVersion) 'Red'
+                return $false
+            }
+        }
     }
+
+    # 结构完整性：根目录必须有 kernel.ps1，且 lib 目录必须存在
+    if (-not (Test-Path -LiteralPath (Join-Path $ContentRoot 'kernel.ps1') -PathType Leaf)) {
+        Write-Line (Get-T 'PackageIncomplete') 'Red'
+        return $false
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $ContentRoot 'lib') -PathType Container)) {
+        Write-Line (Get-T 'PackageIncomplete') 'Red'
+        return $false
+    }
+
     return $true
 }
 
@@ -1234,7 +1259,7 @@ function Get-GitHubLatestRelease {
     }
 }
 
-# ---------- 更新引擎：备份 / 解压 / 黑名单覆盖 ----------
+# ---------- 更新引擎：备份 / 解压 / 黑名单升级 ----------
 
 # 枚举需要纳入备份的文件（相对于项目根）：根目录文件 + 除黑名单外所有目录内容
 function Get-BackupFileList {
@@ -1256,7 +1281,7 @@ function Get-BackupFileList {
     return $list
 }
 
-# 判断某个相对路径是否属于受保护区域（不得覆盖）
+# 判断某个相对路径是否属于受保护区域（不得升级写入）
 function Test-ProtectedRelativePath {
     param([string]$RelativePath)
     $parts = $RelativePath -split '[\\/]'
@@ -1277,7 +1302,7 @@ function Format-BackupVersion {
     return $clean
 }
 
-# 全量快照备份：打包为 backup\PostEase_backup_v<版本>.zip（同版本已存在则覆盖）
+# 全量快照备份：打包为 backup\PostEase_backup_v<版本>.zip（同版本已存在则替换）
 function New-BackupArchive {
     param([string[]]$RelativePaths, [string]$Version)
 
@@ -1369,7 +1394,7 @@ function Get-RestoreFileList {
     return $list
 }
 
-# 还原备份：无视覆盖保护名单与备份黑名单，按包内结构全量写回
+# 还原备份：无视升级保护名单与备份黑名单，按包内结构全量写回
 function Invoke-RestoreBackup {
     param([string]$BackupPath)
 
@@ -1382,7 +1407,7 @@ function Invoke-RestoreBackup {
     try {
         $fileList = Get-RestoreFileList -ContentRoot $expanded.ContentRoot
         if ($fileList.Count -eq 0) {
-            Write-Line (Get-T 'NoInstallableFiles') 'Red'
+            Write-Line (Get-T 'PackageNotFound') 'Red'
             return $Script:ExitCode.NoSource
         }
 
@@ -1573,7 +1598,7 @@ function Expand-UpdatePackage {
 
     $tempDir = Join-Path ([System.IO.Path]::GetTempPath()) ('postease_update_' + [Guid]::NewGuid().ToString('N'))
     try {
-        $rawNames = Read-ZipEntryNames $ZipPath
+        $rawNames = @(Read-ZipEntryNames $ZipPath)
         $archive = [System.IO.Compression.ZipFile]::OpenRead($ZipPath)
         try {
             $entryIndex = 0
@@ -1624,13 +1649,36 @@ function Expand-UpdatePackage {
     return [pscustomobject]@{ TempRoot = $tempDir; ContentRoot = $tempDir }
 }
 
-# 收集包内所有可覆盖文件的相对路径
+# 收集包内所有可升级文件的相对路径
 function Get-PackageFileList {
     param([string]$ContentRoot)
     $list = @()
     Get-ChildItem -LiteralPath $ContentRoot -Recurse -File -Force | ForEach-Object {
         $rel = $_.FullName.Substring($ContentRoot.Length).TrimStart('\', '/')
         if (-not (Test-ProtectedRelativePath $rel)) { $list += $rel }
+    }
+    return $list
+}
+
+# 收集本地多余文件（本地有、包内没有），用于升级时与上游同步删除
+# 与升级逻辑共用保护名单：受保护路径永不删除
+function Get-ObsoleteLocalFileList {
+    param(
+        [string]$ContentRoot,
+        [string[]]$PackageFiles
+    )
+    $packageSet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($rel in $PackageFiles) { [void]$packageSet.Add(($rel -replace '[\\/]', '/')) }
+
+    $list = @()
+    $root = $Script:RootDir
+    Get-ChildItem -LiteralPath $root -Recurse -File -Force -ErrorAction SilentlyContinue | ForEach-Object {
+        $rel = $_.FullName.Substring($root.Length).TrimStart('\', '/')
+        if (-not $rel) { return }
+        if (Test-ProtectedRelativePath $rel) { return }
+        $norm = $rel -replace '[\\/]', '/'
+        if ($packageSet.Contains($norm)) { return }
+        $list += $rel
     }
     return $list
 }
@@ -1680,34 +1728,7 @@ function Get-PackageVersionFromZip {
     return ''
 }
 
-# 不落盘预检：确认 zip 内存在 kernel.ps1 且能读出 AppVersion
-function Test-PackageKernelVersion {
-    param([string]$ZipPath)
-    try {
-        Add-Type -AssemblyName System.IO.Compression -ErrorAction SilentlyContinue
-        Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue
-        $archive = [System.IO.Compression.ZipFile]::OpenRead($ZipPath)
-    }
-    catch {
-        return ''
-    }
-    try {
-        $text = Read-ZipEntryText -Archive $archive -EntrySelector {
-            param($a)
-            $a.Entries | Where-Object { $_.Name -ieq 'kernel.ps1' } | Select-Object -First 1
-        }
-        return (Read-AppVersionFromText -Text $text)
-    }
-    catch {
-        return ''
-    }
-    finally {
-        $archive.Dispose()
-    }
-    return ''
-}
-
-# 执行覆盖：备份 -> 逐文件复制（保留受保护目录）-> 更新版本下限
+# 执行升级：备份 -> 逐文件复制（保留受保护目录）-> 更新版本下限
 function Install-Package {
     param(
         [string]$ContentRoot,
@@ -1716,10 +1737,6 @@ function Install-Package {
     )
 
     $fileList = Get-PackageFileList -ContentRoot $ContentRoot
-    if ($fileList.Count -eq 0) {
-        Write-Line (Get-T 'NoInstallableFiles') 'Red'
-        return $false
-    }
 
     Write-Host ''
     Write-Line ((Get-T 'OverwriteCount') -f $fileList.Count) 'White'
@@ -1727,9 +1744,19 @@ function Install-Package {
         Write-Line ('  - ' + $rel) 'Gray'
     }
 
+    $deleteList = Get-ObsoleteLocalFileList -ContentRoot $ContentRoot -PackageFiles $fileList
+    if ($deleteList.Count -gt 0) {
+        Write-Host ''
+        Write-Line ((Get-T 'DeleteCount') -f $deleteList.Count) 'White'
+        foreach ($rel in $deleteList) {
+            Write-Line ('  - ' + $rel) 'Gray'
+        }
+    }
+
     $onDiskVer = Get-LocalAppVersion -ScriptPath $Script:KernelFile
     $backupVer = if ($onDiskVer) { $onDiskVer } elseif ($BackupVersion) { $BackupVersion } else { $TargetVersion }
-    $zipPath = New-BackupArchive -RelativePaths $fileList -Version $backupVer
+    $backupPaths = @($fileList) + @($deleteList)
+    $zipPath = New-BackupArchive -RelativePaths $backupPaths -Version $backupVer
     if (-not $zipPath) {
         Write-Line (Get-T 'BackupAbort') 'Red'
         return $false
@@ -1754,13 +1781,20 @@ function Install-Package {
         }
     }
 
+    foreach ($rel in $deleteList) {
+        $dst = Join-Path $Script:RootDir $rel
+        if (Test-Path -LiteralPath $dst -PathType Leaf) {
+            Remove-Item -LiteralPath $dst -Force -ErrorAction SilentlyContinue
+        }
+    }
+
     if ($zipPath) {
         Write-Line ((Get-T 'BackedUpHint') + ': ' + $zipPath) 'DarkGray'
     }
     return $true
 }
 
-# 统一入口：校验收包 -> 防回滚 -> 覆盖
+# 统一入口：校验收包 -> 防回滚 -> 升级
 function Update-FromPackage {
     param(
         [string]$ZipPath,
@@ -1772,12 +1806,6 @@ function Update-FromPackage {
     if (-not $PackageName) { $PackageName = Split-Path -Leaf $ZipPath }
 
     Write-Host ''
-
-    $preflightVersion = Test-PackageKernelVersion -ZipPath $ZipPath
-    if (-not $preflightVersion) {
-        Write-Line (Get-T 'NoKernelInPackage') 'Red'
-        return $Script:ExitCode.Blocked
-    }
 
     Write-Row (Get-T 'Extracting') $ZipPath 'Gray'
 
@@ -1793,21 +1821,15 @@ function Update-FromPackage {
             Write-Row (Get-T 'PackageVersion') ('(' + (Get-T 'NotDetected') + ')') 'DarkGray'
         }
 
-        $baseline = Get-ProgressFloor -InstalledVersion $InstalledVersion
-
-        if (-not (Assert-NameVersionConsistency -PackageName $PackageName -TargetVersion $targetVersion -ExpectedVersion $ExpectedVersion)) {
-            return $Script:ExitCode.Blocked
-        }
-
-        if (-not (Assert-NoRollback -TargetVersion $targetVersion -BaselineVersion $baseline)) {
-            return $Script:ExitCode.Blocked
-        }
-
         if ($InstalledVersion -and $targetVersion) {
             $cmp = Compare-AppVersion -Left $InstalledVersion -Right $targetVersion
             if ($cmp -ge 0) {
                 return $Script:ExitCode.UpToDate
             }
+        }
+
+        if (-not (Test-PackageIntegrity -PackageName $PackageName -TargetVersion $targetVersion -ExpectedVersion $ExpectedVersion -ContentRoot $expanded.ContentRoot)) {
+            return $Script:ExitCode.Blocked
         }
 
         if (Install-Package -ContentRoot $expanded.ContentRoot -TargetVersion $targetVersion -BackupVersion $InstalledVersion) {
@@ -1886,6 +1908,22 @@ function Invoke-OnlineUpdate {
     if (-not $asset) {
         Write-Line (Get-T 'OnlineNoAsset') 'Yellow'
         return $Script:ExitCode.NoSource
+    }
+
+    # 下载前防回滚预检：以 Release tag 为准，低于或等于本地版本则不下载
+    if ($InstalledVersion) {
+        $tagVersion = Format-CompareVersion $release.TagName
+        if ($tagVersion) {
+            $cmp = Compare-AppVersion -Left $InstalledVersion -Right $tagVersion
+            if ($cmp -eq 0) {
+                return $Script:ExitCode.UpToDate
+            }
+            if ($cmp -gt 0) {
+                $baseline = Get-ProgressFloor -InstalledVersion $InstalledVersion
+                Write-Line (((Get-T 'RejectedDowngrade') -f $tagVersion, $baseline)) 'Red'
+                return $Script:ExitCode.Blocked
+            }
+        }
     }
 
     if ($ConfirmBeforeInstall) {

@@ -8,13 +8,13 @@ A PowerShell-based China Post processing assistant that gathers repetitive track
 
 ## 1. Overview
 
-PostEase is implemented in a single program, [kernel.ps1](kernel.ps1). It provides **seven features** that share one arrow-key menu, Excel/CSV reading, logging, localization, console title/icon/size handling, and one permanent global keyboard hook. Every feature is entered from the main menu; there is no separate executable.
+PostEase is implemented in a single entry program, [kernel.ps1](kernel.ps1), which dot-sources the feature modules under `lib\`. It provides **seven features** that share one arrow-key menu, Excel/CSV reading, logging, localization, console title/icon/size handling, and one permanent global keyboard hook. Every feature is entered from the main menu; there is no separate executable.
 
 The main menu has nine items: tracking lookup, automatic dispatch, mail marker assist, region mail filter, segment assist, mail barcode generation, mail modify assist, plus "Help" and "Exit" under an "Other options" group.
 
 ## 2. Features
 
-| # | Feature | Deprogramion |
+| # | Feature | Description |
 |---|---|---|
 | 1 | Tracking lookup | Read the Source and Dispatched workbooks, dedupe inside Source, compare, and export numbers found only in Source as CSV |
 | 2 | Automatic dispatch | Per item: focus the mail input box → paste → wait the gap → Enter → fake pointers click in turn → next item. Space pauses, Esc aborts, unfinished items are exported |
@@ -69,7 +69,7 @@ Configuration lives in `settings\settings.txt` (`Key = Value` lines, `#` comment
 
 Key settings (defaults taken from the in-program `$defaults` table):
 
-| Key | Default | Deprogramion |
+| Key | Default | Description |
 |---|---|---|
 | `UiLang` | `zh` | UI language |
 | `PinToTop` | `true` | Keep the console on top |
@@ -94,8 +94,6 @@ Key settings (defaults taken from the in-program `$defaults` table):
 | `RegionProvinceKeywords` / `RegionCityKeywords` / `RegionDistrictKeywords` | `省份,省` / `市,城市,地级市` / `区县,区,县` | Region column header keywords |
 | `LastFileDialogDir` | empty | Last picked directory, recorded automatically |
 
-All `*MailBoxCoordinates` keys use the `(999,999)` format and are independent per feature; empty means manual recording at run time. When preset coordinates exist, manual recording is skipped and the pointer count equals the number of coordinate pairs.
-
 ## 6. Output Files
 
 These directories are created automatically at run time; keep them out of version control:
@@ -113,26 +111,49 @@ All exports are UTF-8 **with BOM** so Excel renders Chinese correctly.
 
 ```
 PostEase\
-├── kernel.ps1                              Main program (the only code file)
-├── updater.ps1                             Update version program
+├── kernel.ps1                              Main entry: parses arguments, dot-sources lib modules in dependency order, starts the main loop
+├── updater.ps1                             Update program: online check, upgrade, backup and restore
 ├── 检查更新 - Check Update.cmd             Start check for updates
 ├── 启动邮帮手 - Launch PostEase.cmd        Double-click entry: probes PowerShell, then runs the program
 ├── AGENTS.md                               Development rules for AI assistants (English)
 ├── README.md                               This file (English, default entry)
-├── README.zh.md                            Simplified Chinese README
+├── README.zh-CN.md                         Simplified Chinese README
+├── LICENSE                                 Open-source license
+├── .gitignore                              VCS ignore rules (report / result / settings and other run-time artifacts)
 ├── icon\32x32.ico                          Console / taskbar icon applied at startup
+├── lib\                                    Feature modules, dot-sourced by kernel.ps1 in a fixed dependency order
+│   ├── settings.ps1                        Default settings, settings.txt loading / generation, UI strings
+│   ├── core.ps1                            Directories and log, console title / icon / top-most, global key hook and send primitives
+│   ├── table.ps1                           Excel (.xlsx/.xls/.xlsm) and CSV reading, COM calls, column detection
+│   ├── menu.ps1                            Arrow menus, clear screen, header, home menu and help
+│   ├── lookup.ps1                          Tracking lookup, export, dispatch file menu, region filter
+│   ├── automation.ps1                      Shared automation core: dispatch run, preview confirm, interval control
+│   ├── marker.ps1                          Mail marker assist
+│   ├── segment.ps1                         Segment assist and mailbox coordinate recording
+│   ├── modify.ps1                          Mail modify assist
+│   └── barcode.ps1                         Mail barcode generation (Code128 popup)
 ├── settings\settings.txt                   All user configuration (auto-generated on first run)
 ├── report\execution_log.log                Execution log (deleted and recreated each session)
 ├── result\                                 Output results (index, tracking number, source row, file name)
 ├── testdata\                               Test data and the local mock page
+│   ├── 源表格_测试.xlsx                    Source table sample for lookup
+│   ├── 已封发_测试.xlsx                    Dispatched table sample
+│   ├── 邮件号_200条_测试.xlsx              Tracking numbers for dispatch / marker / segment / modify
+│   ├── 省市区_测试.xlsx                    Province/city/district filter sample
+│   ├── 邮件号_省市区镇.xlsx                Tracking number ↔ region mapping sample
+│   └── 模拟测试内网页.html                 Local mock page for operations
+├── backup\                                 Backup folder
+└── update\                                 Local update package folder
 ```
+
+`settings`, `report`, `result`, `backup`, and `update` are created automatically at run time and are subject to `.gitignore` and the upgrade-protected list.
 
 ## 8. FAQ
 
 | Symptom | Suggestion |
 |---|---|
-| Launch fails or Chinese text is garbled | Confirm `kernel.ps1` is UTF-8 with BOM; see `AGENTS.md` 2.3 for the fix |
-| "No spreadsheet component" when reading xlsx | Install WPS Office or Microsoft Excel; if WPS is installed, enable the "Microsoft Office compatible" components |
+| Launch fails or Chinese text is garbled | Confirm `kernel.ps1` is UTF-8 with BOM |
+| "No spreadsheet component" when reading xlsx | Install WPS Office or Microsoft Excel |
 | Space / Esc not responding | Run in a normal foreground terminal; when the global keyboard hook cannot install, the feature reports unavailability |
 | Text pasted into the wrong place | Do not switch windows or click elsewhere during a run; press Esc to abort first |
 | Console rendering issues on Win7 / Win8.x | The program switches the codepage to 936 and sets a TrueType font automatically; check `report\execution_log.log` if issues persist |
